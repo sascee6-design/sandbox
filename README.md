@@ -31,13 +31,13 @@ The production build is a self-contained HTML application. Multiplayer uses manu
 
 ## Rust / Bevy subsystem
 
-The Rust directory contains a minimal Bevy v0.20.1 application that renders only a black window.
+The repository root contains a minimal Bevy v0.20.1 application that renders only a black window. The TypeScript game lives in TS.
 
 ```bash
-cargo run --manifest-path Rust/Cargo.toml --release
+cargo run --release
 ```
 
-The root GitHub Actions workflow builds explicit Web, Android, Linux, macOS and Windows artifacts without a build matrix. Android artifacts are shared libraries; the Web artifact contains HTML, JavaScript and optimized Wasm.
+The root GitHub Actions workflow builds explicit Web, Android, Linux, macOS and Windows artifacts without a build matrix. Android artifacts are shared libraries; the Web artifact contains only the optimized Wasm module.
 
 ## GitHub export
 
