@@ -1,0 +1,209 @@
+name: Arxumbra-Subsystem-Build
+
+on:
+  push:
+    paths:
+      - "Rust/**"
+      - ".github/workflows/arxumbra.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Web-Subsystem-for-Arxumbra
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.97.1 --profile minimal
+      - run: rustup default 1.97.1
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Rust
+          shared-key: web-wasm32
+      - run: cargo install --locked wasm-bindgen-cli --version 0.2.130
+      - run: sudo apt-get update && sudo apt-get install --yes binaryen
+      - run: cargo build --manifest-path Rust/Cargo.toml --profile wasm-release --target wasm32-unknown-unknown
+      - run: wasm-bindgen --target web --no-typescript --out-dir Rust/target/web --out-name arxumbra-subsystem Rust/target/wasm32-unknown-unknown/wasm-release/arxumbra-subsystem.wasm
+      - run: wasm-opt -Oz Rust/target/web/arxumbra-subsystem_bg.wasm --output Rust/target/web/arxumbra-subsystem_bg.optimized.wasm
+      - run: mv Rust/target/web/arxumbra-subsystem_bg.optimized.wasm Rust/target/web/arxumbra-subsystem_bg.wasm
+      - run: cp Rust/web/index.html Rust/target/web/index.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Web-Subsystem-for-Arxumbra
+          path: Rust/target/web
+          if-no-files-found: error
+
+  android_aarch64:
+    name: AArch64-Android-Subsystem-for-Arxumbra
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+      - run: rustup toolchain install 1.97.1 --profile minimal
+      - run: rustup default 1.97.1
+      - run: rustup target add aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Rust
+          shared-key: android-aarch64
+      - run: cargo install --locked cargo-ndk
+      - run: cargo ndk -t arm64-v8a -P 31 -o Rust/target/android/arm64 build --manifest-path Rust/Cargo.toml --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AArch64-Android-Subsystem-for-Arxumbra
+          path: Rust/target/android/arm64
+          if-no-files-found: error
+
+  android_x86_64:
+    name: x86_64-Android-Subsystem-for-Arxumbra
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+      - run: rustup toolchain install 1.97.1 --profile minimal
+      - run: rustup default 1.97.1
+      - run: rustup target add x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Rust
+          shared-key: android-x86_64
+      - run: cargo install --locked cargo-ndk
+      - run: cargo ndk -t x86_64 -P 31 -o Rust/target/android/x86_64 build --manifest-path Rust/Cargo.toml --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x86_64-Android-Subsystem-for-Arxumbra
+          path: Rust/target/android/x86_64
+          if-no-files-found: error
+
+  linux_aarch64:
+    name: AArch64-Linux-Subsystem-for-Arxumbra
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.97.1 --profile minimal
+      - run: rustup default 1.97.1
+      - run: rustup target add aarch64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Rust
+          shared-key: linux-aarch64
+      - run: cargo install --locked cross
+      - run: cross build --manifest-path Rust/Cargo.toml --release --target aarch64-unknown-linux-gnu
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AArch64-Linux-Subsystem-for-Arxumbra
+          path: Rust/target/aarch64-unknown-linux-gnu/release/arxumbra-subsystem
+          if-no-files-found: error
+
+  linux_x86_64:
+    name: x86_64-Linux-Subsystem-for-Arxumbra
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.97.1 --profile minimal
+      - run: rustup default 1.97.1
+      - run: rustup target add x86_64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Rust
+          shared-key: linux-x86_64
+      - run: cargo build --manifest-path Rust/Cargo.toml --release --target x86_64-unknown-linux-gnu
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x86_64-Linux-Subsystem-for-Arxumbra
+          path: Rust/target/x86_64-unknown-linux-gnu/release/arxumbra-subsystem
+          if-no-files-found: error
+
+  macos_aarch64:
+    name: AArch64-macOS-Subsystem-for-Arxumbra
+    runs-on: macos-14
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.97.1 --profile minimal
+      - run: rustup default 1.97.1
+      - run: rustup target add aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Rust
+          shared-key: macos-aarch64
+      - run: cargo build --manifest-path Rust/Cargo.toml --release --target aarch64-apple-darwin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AArch64-macOS-Subsystem-for-Arxumbra
+          path: Rust/target/aarch64-apple-darwin/release/arxumbra-subsystem
+          if-no-files-found: error
+
+  macos_x86_64:
+    name: x86_64-macOS-Subsystem-for-Arxumbra
+    runs-on: macos-13
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.97.1 --profile minimal
+      - run: rustup default 1.97.1
+      - run: rustup target add x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Rust
+          shared-key: macos-x86_64
+      - run: cargo build --manifest-path Rust/Cargo.toml --release --target x86_64-apple-darwin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x86_64-macOS-Subsystem-for-Arxumbra
+          path: Rust/target/x86_64-apple-darwin/release/arxumbra-subsystem
+          if-no-files-found: error
+
+  windows_aarch64:
+    name: AArch64-Windows-Subsystem-for-Arxumbra
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.97.1 --profile minimal
+      - run: rustup default 1.97.1
+      - run: rustup target add aarch64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Rust
+          shared-key: windows-aarch64
+      - shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" amd64_arm64
+          cargo build --manifest-path Rust/Cargo.toml --release --target aarch64-pc-windows-msvc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AArch64-Windows-Subsystem-for-Arxumbra
+          path: Rust/target/aarch64-pc-windows-msvc/release/arxumbra-subsystem.exe
+          if-no-files-found: error
+
+  windows_x86_64:
+    name: x86_64-Windows-Subsystem-for-Arxumbra
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.97.1 --profile minimal
+      - run: rustup default 1.97.1
+      - run: rustup target add x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Rust
+          shared-key: windows-x86_64
+      - shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" amd64
+          cargo build --manifest-path Rust/Cargo.toml --release --target x86_64-pc-windows-msvc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x86_64-Windows-Subsystem-for-Arxumbra
+          path: Rust/target/x86_64-pc-windows-msvc/release/arxumbra-subsystem.exe
+          if-no-files-found: error

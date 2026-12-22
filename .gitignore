@@ -1,5 +1,6 @@
 node_modules/
 dist/
+Rust/target/
 .env
 .env.*
 .DS_Store
