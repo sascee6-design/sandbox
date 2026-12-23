@@ -47,7 +47,7 @@ jobs:
           RUSTFLAGS='-C opt-level=3 -C linker-plugin-lto -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2'
           ANDROID_NDK_ROOT=/usr/local/lib/android/sdk/ndk/30.0.16248370
           ANDROID_NDK_HOME=/usr/local/lib/android/sdk/ndk/30.0.16248370
-          cargo --config profile.release.incremental=false ndk -t arm64-v8a -P 24 -o android/app/src/main/jniLibs build --release --target aarch64-linux-android
+          cargo --config target.aarch64-linux-android.linker=\"/usr/lib/llvm-22/bin/clang\" --config profile.release.incremental=false ndk -t arm64-v8a -P 24 -o android/app/src/main/jniLibs build --release --target aarch64-linux-android
       - run: /usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded android/app/src/main/jniLibs/arm64-v8a/libarxumbra_subsystem.so
       - run: gradle -p android --no-daemon --no-parallel --stacktrace clean assembleRelease
       - run: cp android/app/build/outputs/apk/release/app-release.apk AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
@@ -76,7 +76,7 @@ jobs:
           RUSTFLAGS='-C opt-level=3 -C linker-plugin-lto -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2'
           ANDROID_NDK_ROOT=/usr/local/lib/android/sdk/ndk/30.0.16248370
           ANDROID_NDK_HOME=/usr/local/lib/android/sdk/ndk/30.0.16248370
-          cargo --config profile.release.incremental=false ndk -t x86_64 -P 24 -o android/app/src/main/jniLibs build --release --target x86_64-linux-android
+          cargo --config target.x86_64-linux-android.linker=\"/usr/lib/llvm-22/bin/clang\" --config profile.release.incremental=false ndk -t x86_64 -P 24 -o android/app/src/main/jniLibs build --release --target x86_64-linux-android
       - run: /usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded android/app/src/main/jniLibs/x86_64/libarxumbra_subsystem.so
       - run: gradle -p android --no-daemon --no-parallel --stacktrace clean assembleRelease
       - run: cp android/app/build/outputs/apk/release/app-release.apk x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
@@ -97,7 +97,7 @@ jobs:
       - run: echo "/usr/lib/llvm-22/bin" >> "$GITHUB_PATH"
       - run: >-
           RUSTFLAGS='-C opt-level=3 -C linker-plugin-lto -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2'
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=/usr/lib/llvm-22/bin/clang
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS='-C opt-level=3 -C linker-plugin-lto -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=--target=aarch64-unknown-linux-gnu -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2'
           cargo --config profile.release.incremental=false build --release --target aarch64-unknown-linux-gnu
       - run: aarch64-linux-gnu-strip --strip-unneeded target/aarch64-unknown-linux-gnu/release/arxumbra-subsystem && cp target/aarch64-unknown-linux-gnu/release/arxumbra-subsystem AArch64-Linux-GNU-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -118,7 +118,7 @@ jobs:
       - run: echo "/usr/lib/llvm-22/bin" >> "$GITHUB_PATH"
       - run: >-
           RUSTFLAGS='-C opt-level=3 -C linker-plugin-lto -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2'
-          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=clang
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=/usr/lib/llvm-22/bin/clang
           cargo --config profile.release.incremental=false build --release --target x86_64-unknown-linux-gnu
       - run: strip --strip-unneeded target/x86_64-unknown-linux-gnu/release/arxumbra-subsystem && cp target/x86_64-unknown-linux-gnu/release/arxumbra-subsystem x86_64-Linux-GNU-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
       - uses: actions/upload-artifact@v4
