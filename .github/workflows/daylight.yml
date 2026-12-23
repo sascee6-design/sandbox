@@ -109,7 +109,7 @@ jobs:
       - run: echo "/usr/lib/llvm-22/bin" >> "$GITHUB_PATH"
       - run: |
           RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2'
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=clang
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=/usr/lib/llvm-22/bin/clang
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2'
           cargo --config profile.release.incremental=false build --release --target aarch64-unknown-linux-gnu
       - run: aarch64-linux-gnu-strip --strip-unneeded target/aarch64-unknown-linux-gnu/release/arxumbra-subsystem && cp target/aarch64-unknown-linux-gnu/release/arxumbra-subsystem AArch64-Linux-GNU-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
