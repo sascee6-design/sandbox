@@ -1,0 +1,57 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'com.arxumbra.daylight'
+    compileSdkPreview = 'Dev'
+    buildToolsVersion = '38.0.0-rc2'
+    ndkVersion = '30.0.16248370'
+
+    defaultConfig {
+        applicationId 'com.arxumbra.daylight'
+        minSdk 24
+        targetSdkPreview = 'Dev'
+        versionCode 1
+        versionName '0.0.0.0.0.0-s0'
+        ndk {
+            abiFilters 'arm64-v8a', 'x86_64'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            debuggable false
+            jniDebuggable false
+            renderscriptDebuggable false
+            pseudoLocalesEnabled false
+            crunchPngs true
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        prefab false
+        buildConfig false
+        aidl false
+        renderscript false
+        resValues false
+        shaders false
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging false
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+    implementation 'androidx.games:games-activity:4.4.0'
+}

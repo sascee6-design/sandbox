@@ -1,4 +1,4 @@
-import { Texture } from "pixi.js";
+import { CanvasSource, Texture } from "pixi.js";
 import { Tile } from "./types";
 import type { EnemyKind } from "./types";
 import { hash } from "./world";
@@ -13,9 +13,8 @@ function makeTexture(w: number, h: number, scale: number, draw: Draw): Texture {
   ctx.scale(density, density); ctx.lineJoin = "round"; ctx.lineCap = "round";
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
   draw(ctx, w, h);
-  const texture = Texture.from(canvas);
-  texture.source.scaleMode = "linear"; texture.source.autoGenerateMipmaps = true;
-  return texture;
+  const source = new CanvasSource({ resource: canvas, width: w, height: h, resolution: density, format: "rgba8unorm-srgb", alphaMode: "premultiply-alpha-on-upload", scaleMode: "linear", mipmapFilter: "linear", maxAnisotropy: 8, autoGenerateMipmaps: true, autoGarbageCollect: false });
+  return new Texture({ source, label: `procedural-${w}x${h}` });
 }
 function gradient(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, stops: [number, string][]): CanvasGradient {
   const result = ctx.createLinearGradient(x0, y0, x1, y1); for (const [at, color] of stops) result.addColorStop(at, color); return result;
@@ -90,7 +89,10 @@ function rasterTile(ctx: CanvasRenderingContext2D, tile: Tile, px: number, py: n
 }
 
 const TILE_SAMPLE = 96;
-const tileAtlases: HTMLCanvasElement[] = [];
+const ATLAS_ROW = TILE_SAMPLE * 16;
+const ATLAS_WIDTH = TILE_SAMPLE * 4;
+const tileAtlases = new Map<number, HTMLCanvasElement>();
+const tileSources = new Map<number, CanvasSource>();
 
 function buildTileAtlas(biome: number): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
@@ -106,9 +108,26 @@ function buildTileAtlas(biome: number): HTMLCanvasElement {
 
 export function paintTile(ctx: CanvasRenderingContext2D, tile: Tile, px: number, py: number, size: number, variant: number, biome: number): void {
   if (tile === Tile.Air) return;
-  let atlas = tileAtlases[biome];
-  if (atlas === undefined) { atlas = buildTileAtlas(biome); tileAtlases[biome] = atlas; }
+  let atlas = tileAtlases.get(biome);
+  if (atlas === undefined) { atlas = buildTileAtlas(biome); tileAtlases.set(biome, atlas); }
   ctx.drawImage(atlas, (variant & 3) * TILE_SAMPLE, tile * TILE_SAMPLE, TILE_SAMPLE, TILE_SAMPLE, px, py, size, size);
+}
+
+export function uploadTileAtlas(source: CanvasSource, biome: number): void {
+  let atlas = tileAtlases.get(biome);
+  if (atlas === undefined) { atlas = buildTileAtlas(biome); tileAtlases.set(biome, atlas); }
+  let current = tileSources.get(biome);
+  if (current === undefined) {
+    current = new CanvasSource({ resource: atlas, width: ATLAS_WIDTH, height: ATLAS_ROW, resolution: 1, format: "rgba8unorm-srgb", alphaMode: "premultiply-alpha-on-upload", scaleMode: "linear", mipmapFilter: "linear", maxAnisotropy: 8, autoGenerateMipmaps: true, autoGarbageCollect: false });
+    tileSources.set(biome, current);
+  }
+  const context = source.context2D;
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.globalAlpha = 1;
+  context.globalCompositeOperation = "copy";
+  context.imageSmoothingEnabled = false;
+  context.drawImage(atlas, 0, 0);
+  context.globalCompositeOperation = "source-over";
 }
 
 export interface CharacterTextures { hairBack: Texture; strand: Texture; ear: Texture; head: Texture; blink: Texture; torso: Texture; arm: Texture; thigh: Texture; boot: Texture; sword: Texture; shadow: Texture }

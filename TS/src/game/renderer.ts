@@ -1,6 +1,6 @@
-import { Application, Container, Graphics, Sprite, Texture } from "pixi.js";
+import { Application, CanvasSource, Container, Graphics, Sprite, Texture } from "pixi.js";
 import { CharacterRig } from "./character";
-import { paintTile, TextureLibrary } from "./textures";
+import { paintTile, TextureLibrary, uploadTileAtlas } from "./textures";
 import { CHUNK, TILE, Tile } from "./types";
 import type { Enemy, ParticlePool, Player, Progress, Projectile, TreeData } from "./types";
 import { biomeAt, chunkKey, clamp, hash, lerp, mod, STRUCTURES, World } from "./world";
@@ -11,7 +11,7 @@ export interface RenderModel {
   progress: Progress; camera: Camera; hour: number; time: number; dt: number; alpha: number;
   pointerX: number; pointerY: number; mining: number; canPlace: boolean;
 }
-interface ChunkView { sprite: Sprite; texture: Texture; canvas: HTMLCanvasElement; revision: number; used: number }
+interface ChunkView { sprite: Sprite; texture: Texture; source: CanvasSource; revision: number; used: number }
 interface TreeView { root: Container; trunk: Sprite; crown: Container; leaves: Sprite[]; id: number; phase: number; used: number }
 const mixColor = (a: number, b: number, t: number): number => {
   const ar = a >> 16, ag = a >> 8 & 255, ab = a & 255, br = b >> 16, bg = b >> 8 & 255, bb = b & 255;
@@ -50,28 +50,29 @@ export class PixiRenderer {
   }
   static async create(canvas: HTMLCanvasElement): Promise<PixiRenderer> {
     const app = new Application();
-    await app.init({ canvas, resizeTo: window, preference: "webgl", powerPreference: "high-performance", resolution: Math.min(window.devicePixelRatio || 1, 1.75), autoDensity: true, antialias: false, backgroundColor: 0x111522, clearBeforeRender: true });
+    await app.init({ canvas, resizeTo: window, preference: "webgl", powerPreference: "high-performance", resolution: Math.min(window.devicePixelRatio || 1, 2), autoDensity: true, antialias: true, backgroundColor: 0x111522, clearBeforeRender: true });
     app.stage.eventMode = "none"; app.ticker.maxFPS = 60; return new PixiRenderer(app);
   }
   private bakeChunk(view: ChunkView, world: World, cx: number, cy: number): void {
-    const resolution = 48 / TILE, ctx = view.canvas.getContext("2d", { alpha: true })!;
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, view.canvas.width, view.canvas.height); ctx.setTransform(resolution, 0, 0, resolution, 0, 0);
+    const resolution = 48 / TILE, ctx = view.source.context2D;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, view.source.pixelWidth, view.source.pixelHeight); ctx.setTransform(resolution, 0, 0, resolution, 0, 0);
     const chunk = world.getChunk(cx, cy);
     for (let y = 0; y < CHUNK; y++) for (let x = 0; x < CHUNK; x++) {
       const tile = chunk.tiles[y * CHUNK + x] as Tile;
       if (tile !== Tile.Air) paintTile(ctx, tile, x * TILE, y * TILE, TILE, Math.floor(hash(cx * CHUNK + x, cy * CHUNK + y, 92) * 4), biomeAt(cx * CHUNK + x));
     }
-    view.texture.source.update(); view.revision = chunk.revision;
+    uploadTileAtlas(view.source, biomeAt(cx * CHUNK));
+    view.source.update(); view.source.updateMipmaps(); view.revision = chunk.revision;
   }
   private syncChunks(model: RenderModel, minCX: number, maxCX: number, minCY: number, maxCY: number): void {
     this.frame++; for (const view of this.chunks.values()) view.sprite.visible = false;
     for (let cy = minCY; cy <= maxCY; cy++) for (let cx = minCX; cx <= maxCX; cx++) {
       const key = chunkKey(cx, cy), chunk = model.world.getChunk(cx, cy); let view = this.chunks.get(key);
       if (!view) {
-        const canvas = document.createElement("canvas"); canvas.width = canvas.height = CHUNK * 48;
-        const texture = Texture.from(canvas); texture.source.scaleMode = "linear"; texture.source.autoGenerateMipmaps = true;
+        const source = new CanvasSource({ width: CHUNK * TILE, height: CHUNK * TILE, resolution: 1, format: "rgba8unorm-srgb", alphaMode: "premultiply-alpha-on-upload", scaleMode: "linear", mipmapFilter: "linear", maxAnisotropy: 8, autoGenerateMipmaps: true, autoGarbageCollect: false });
+        const texture = new Texture({ source });
         const sprite = new Sprite(texture); sprite.position.set(cx * CHUNK * TILE, cy * CHUNK * TILE); sprite.width = sprite.height = CHUNK * TILE;
-        this.terrain.addChild(sprite); view = { sprite, texture, canvas, revision: 0, used: this.frame }; this.chunks.set(key, view);
+        this.terrain.addChild(sprite); view = { sprite, texture, source, revision: 0, used: this.frame }; this.chunks.set(key, view);
       }
       view.sprite.visible = true; view.used = this.frame; if (view.revision !== chunk.revision) this.bakeChunk(view, model.world, cx, cy); view.sprite.tint = this.lastTint;
     }
