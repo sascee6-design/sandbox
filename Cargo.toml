@@ -8,14 +8,14 @@ publish = false
 [lib]
 name = "arxumbra_subsystem"
 path = "src/main.rs"
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [[bin]]
 name = "arxumbra-subsystem"
 path = "src/main.rs"
 
 [dependencies]
-bevy = { git = "https://github.com/bevyengine/bevy.git", tag = "v0.20.1", default-features = false, features = [
+bevy = { version = "0.20.1", default-features = false, features = [
   "std",
   "bevy_asset",
   "bevy_window",

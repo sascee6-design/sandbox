@@ -20,12 +20,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run build
+          cache-dependency-path: TS/package-lock.json
+      - run: npm --prefix TS ci --no-audit --no-fund
+      - run: npm --prefix TS run build
       - uses: actions/upload-artifact@v4
         with:
           name: Tenebra-WebGL
-          path: dist
+          path: TS/dist
           if-no-files-found: error
 
   wasm32_unknown_unknown:
@@ -83,7 +84,7 @@ jobs:
       - run: cargo install --locked cargo-ndk
       - run: echo "ANDROID_NDK_ROOT=$(find /usr/local/lib/android/sdk/ndk -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)" >> "$GITHUB_ENV"
       - run: cargo ndk -t arm64-v8a -P 31 -o target/android/arm64 build --locked --release --target aarch64-linux-android
-      - run: "$(find "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt" -type f -name llvm-strip | head -n 1)" --strip-unneeded target/android/arm64/arm64-v8a/libarxumbra_subsystem.so
+      - run: find "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt" -type f -name llvm-strip -exec {} --strip-unneeded target/android/arm64/arm64-v8a/libarxumbra_subsystem.so \;
       - uses: actions/upload-artifact@v4
         with:
           name: Arxumbra-Android-ARM64
@@ -115,7 +116,7 @@ jobs:
       - run: cargo install --locked cargo-ndk
       - run: echo "ANDROID_NDK_ROOT=$(find /usr/local/lib/android/sdk/ndk -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)" >> "$GITHUB_ENV"
       - run: cargo ndk -t x86_64 -P 31 -o target/android/x86_64 build --locked --release --target x86_64-linux-android
-      - run: "$(find "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt" -type f -name llvm-strip | head -n 1)" --strip-unneeded target/android/x86_64/x86_64/libarxumbra_subsystem.so
+      - run: find "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt" -type f -name llvm-strip -exec {} --strip-unneeded target/android/x86_64/x86_64/libarxumbra_subsystem.so \;
       - uses: actions/upload-artifact@v4
         with:
           name: Arxumbra-Android-x86_64
