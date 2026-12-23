@@ -44,13 +44,13 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install --yes clang-22 lld-22 && echo "/usr/lib/llvm-22/bin" >> "$GITHUB_PATH"
       - run: cargo install --locked cargo-ndk
       - run: |
-          RUSTFLAGS='-C opt-level=3 -C linker-plugin-lto -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2'
+          RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2'
           ANDROID_NDK_ROOT=/usr/local/lib/android/sdk/ndk/30.0.16248370
           ANDROID_NDK_HOME=/usr/local/lib/android/sdk/ndk/30.0.16248370
           CC=/usr/lib/llvm-22/bin/clang CXX=/usr/lib/llvm-22/bin/clang++ AR=/usr/lib/llvm-22/bin/llvm-ar
           cargo ndk-env -t arm64-v8a -P 24
           eval "$(cargo ndk-env -t arm64-v8a -P 24)"
-          export _CARGO_NDK_LINK_TARGET=--target=aarch64-linux-android24 _CARGO_NDK_LINK_CLANG=/usr/lib/llvm-22/bin/clang CC_aarch64_linux_android=/usr/lib/llvm-22/bin/clang CXX_aarch64_linux_android=/usr/lib/llvm-22/bin/clang++ AR_aarch64_linux_android=/usr/lib/llvm-22/bin/llvm-ar CFLAGS_aarch64_linux_android='--target=aarch64-linux-android24 --sysroot=/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot' CXXFLAGS_aarch64_linux_android='--target=aarch64-linux-android24 --sysroot=/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot'
+          export _CARGO_NDK_LINK_TARGET=--target=aarch64-linux-android24 _CARGO_NDK_LINK_CLANG=/usr/lib/llvm-22/bin/clang CC_aarch64_linux_android=/usr/lib/llvm-22/bin/clang CXX_aarch64_linux_android=/usr/lib/llvm-22/bin/clang++ AR_aarch64_linux_android=/usr/lib/llvm-22/bin/llvm-ar CFLAGS_aarch64_linux_android='--target=aarch64-linux-android24 --sysroot=/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot -L/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/24 -L/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux' CXXFLAGS_aarch64_linux_android='--target=aarch64-linux-android24 --sysroot=/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot -L/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/24 -L/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux'
           cargo --config profile.release.incremental=false build --release --target aarch64-linux-android
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
           cp target/aarch64-linux-android/release/deps/libarxumbra_subsystem.so android/app/src/main/jniLibs/arm64-v8a/libarxumbra_subsystem.so
@@ -79,13 +79,13 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install --yes clang-22 lld-22 && echo "/usr/lib/llvm-22/bin" >> "$GITHUB_PATH"
       - run: cargo install --locked cargo-ndk
       - run: |
-          RUSTFLAGS='-C opt-level=3 -C linker-plugin-lto -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2'
+          RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2'
           ANDROID_NDK_ROOT=/usr/local/lib/android/sdk/ndk/30.0.16248370
           ANDROID_NDK_HOME=/usr/local/lib/android/sdk/ndk/30.0.16248370
           CC=/usr/lib/llvm-22/bin/clang CXX=/usr/lib/llvm-22/bin/clang++ AR=/usr/lib/llvm-22/bin/llvm-ar
           cargo ndk-env -t x86_64 -P 24
           eval "$(cargo ndk-env -t x86_64 -P 24)"
-          export _CARGO_NDK_LINK_TARGET=--target=x86_64-linux-android24 _CARGO_NDK_LINK_CLANG=/usr/lib/llvm-22/bin/clang CC_x86_64_linux_android=/usr/lib/llvm-22/bin/clang CXX_x86_64_linux_android=/usr/lib/llvm-22/bin/clang++ AR_x86_64_linux_android=/usr/lib/llvm-22/bin/llvm-ar CFLAGS_x86_64_linux_android='--target=x86_64-linux-android24 --sysroot=/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot' CXXFLAGS_x86_64_linux_android='--target=x86_64-linux-android24 --sysroot=/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot'
+          export _CARGO_NDK_LINK_TARGET=--target=x86_64-linux-android24 _CARGO_NDK_LINK_CLANG=/usr/lib/llvm-22/bin/clang CC_x86_64_linux_android=/usr/lib/llvm-22/bin/clang CXX_x86_64_linux_android=/usr/lib/llvm-22/bin/clang++ AR_x86_64_linux_android=/usr/lib/llvm-22/bin/llvm-ar CFLAGS_x86_64_linux_android='--target=x86_64-linux-android24 --sysroot=/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot -L/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/24 -L/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux' CXXFLAGS_x86_64_linux_android='--target=x86_64-linux-android24 --sysroot=/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot -L/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/24 -L/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux'
           cargo --config profile.release.incremental=false build --release --target x86_64-linux-android
           mkdir -p android/app/src/main/jniLibs/x86_64
           cp target/x86_64-linux-android/release/deps/libarxumbra_subsystem.so android/app/src/main/jniLibs/x86_64/libarxumbra_subsystem.so
@@ -108,9 +108,9 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install --yes gcc-aarch64-linux-gnu g++-aarch64-linux-gnu binutils-aarch64-linux-gnu lld-22 libx11-dev libxi-dev libxrandr-dev libxcursor-dev libxkbcommon-dev
       - run: echo "/usr/lib/llvm-22/bin" >> "$GITHUB_PATH"
       - run: |
-          RUSTFLAGS='-C opt-level=3 -C linker-plugin-lto -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2'
+          RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2'
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=/usr/lib/llvm-22/bin/clang
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS='-C opt-level=3 -C linker-plugin-lto -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=--target=aarch64-unknown-linux-gnu -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2'
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=--target=aarch64-unknown-linux-gnu -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2'
           cargo --config profile.release.incremental=false build --release --target aarch64-unknown-linux-gnu
       - run: aarch64-linux-gnu-strip --strip-unneeded target/aarch64-unknown-linux-gnu/release/arxumbra-subsystem && cp target/aarch64-unknown-linux-gnu/release/arxumbra-subsystem AArch64-Linux-GNU-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
       - uses: actions/upload-artifact@v4
@@ -129,7 +129,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install --yes clang-22 lld-22 binutils libx11-dev libxi-dev libxrandr-dev libxcursor-dev libxkbcommon-dev
       - run: echo "/usr/lib/llvm-22/bin" >> "$GITHUB_PATH"
       - run: |
-          RUSTFLAGS='-C opt-level=3 -C linker-plugin-lto -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2'
+          RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2'
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=/usr/lib/llvm-22/bin/clang
           cargo --config profile.release.incremental=false build --release --target x86_64-unknown-linux-gnu
       - run: strip --strip-unneeded target/x86_64-unknown-linux-gnu/release/arxumbra-subsystem && cp target/x86_64-unknown-linux-gnu/release/arxumbra-subsystem x86_64-Linux-GNU-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -147,7 +147,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup toolchain install 1.97.1 --profile minimal && rustup default 1.97.1 && rustup target add aarch64-apple-darwin && cargo generate-lockfile
       - run: |
-          RUSTFLAGS='-C opt-level=3 -C linker-plugin-lto -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=-Wl,-dead_strip -C link-arg=-Wl,-O2'
+          RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=-Wl,-dead_strip -C link-arg=-Wl,-O2'
           cargo --config profile.release.incremental=false build --release --target aarch64-apple-darwin
       - run: strip -x target/aarch64-apple-darwin/release/arxumbra-subsystem && cp target/aarch64-apple-darwin/release/arxumbra-subsystem AArch64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
       - uses: actions/upload-artifact@v4
@@ -164,7 +164,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup toolchain install 1.97.1 --profile minimal && rustup default 1.97.1 && rustup target add x86_64-apple-darwin && cargo generate-lockfile
       - run: |
-          RUSTFLAGS='-C opt-level=3 -C linker-plugin-lto -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=-Wl,-dead_strip -C link-arg=-Wl,-O2'
+          RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=-Wl,-dead_strip -C link-arg=-Wl,-O2'
           cargo --config profile.release.incremental=false build --release --target x86_64-apple-darwin
       - run: strip -x target/x86_64-apple-darwin/release/arxumbra-subsystem && cp target/x86_64-apple-darwin/release/arxumbra-subsystem x86_64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
       - uses: actions/upload-artifact@v4
@@ -182,7 +182,7 @@ jobs:
       - run: rustup toolchain install 1.97.1 --profile minimal && rustup default 1.97.1 && rustup target add aarch64-pc-windows-msvc && rustup component add llvm-tools-preview && cargo generate-lockfile
       - shell: cmd
         run: >-
-          set "RUSTFLAGS=-C opt-level=3 -C linker-plugin-lto -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=/OPT:REF -C link-arg=/OPT:ICF -C link-arg=/LTCG" &&
+          set "RUSTFLAGS=-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=/OPT:REF -C link-arg=/OPT:ICF -C link-arg=/LTCG" &&
           call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" amd64_arm64 &&
           cargo --config profile.release.incremental=false build --release --target aarch64-pc-windows-msvc
       - shell: pwsh
@@ -202,7 +202,7 @@ jobs:
       - run: rustup toolchain install 1.97.1 --profile minimal && rustup default 1.97.1 && rustup target add x86_64-pc-windows-msvc && rustup component add llvm-tools-preview && cargo generate-lockfile
       - shell: cmd
         run: >-
-          set "RUSTFLAGS=-C opt-level=3 -C linker-plugin-lto -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=/OPT:REF -C link-arg=/OPT:ICF -C link-arg=/LTCG" &&
+          set "RUSTFLAGS=-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C link-arg=/OPT:REF -C link-arg=/OPT:ICF -C link-arg=/LTCG" &&
           call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" amd64 &&
           cargo --config profile.release.incremental=false build --release --target x86_64-pc-windows-msvc
       - shell: pwsh
