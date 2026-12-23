@@ -80,8 +80,13 @@ jobs:
         with:
           workspaces: .
           shared-key: android-aarch64-cortex-a76
+      - uses: android-actions/setup-android@v3
       - run: yes | sdkmanager --licenses >/dev/null && sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865"
       - run: cargo install --locked cargo-ndk
+        env:
+          CARGO_BUILD_TARGET: x86_64-unknown-linux-gnu
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          RUSTFLAGS: ""
       - run: echo "ANDROID_NDK_ROOT=$(find /usr/local/lib/android/sdk/ndk -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)" >> "$GITHUB_ENV"
       - run: cargo ndk -t arm64-v8a -P 31 -o target/android/arm64 build --locked --release --target aarch64-linux-android
       - run: find "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt" -type f -name llvm-strip -exec {} --strip-unneeded target/android/arm64/arm64-v8a/libarxumbra_subsystem.so \;
@@ -112,8 +117,13 @@ jobs:
         with:
           workspaces: .
           shared-key: android-x86-64-v3
+      - uses: android-actions/setup-android@v3
       - run: yes | sdkmanager --licenses >/dev/null && sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865"
       - run: cargo install --locked cargo-ndk
+        env:
+          CARGO_BUILD_TARGET: x86_64-unknown-linux-gnu
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          RUSTFLAGS: ""
       - run: echo "ANDROID_NDK_ROOT=$(find /usr/local/lib/android/sdk/ndk -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)" >> "$GITHUB_ENV"
       - run: cargo ndk -t x86_64 -P 31 -o target/android/x86_64 build --locked --release --target x86_64-linux-android
       - run: find "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt" -type f -name llvm-strip -exec {} --strip-unneeded target/android/x86_64/x86_64/libarxumbra_subsystem.so \;
@@ -147,6 +157,10 @@ jobs:
           shared-key: linux-aarch64-neoverse-n1
       - run: sudo apt-get update && sudo apt-get install --yes binutils-aarch64-linux-gnu
       - run: cargo install --locked cross
+        env:
+          CARGO_BUILD_TARGET: x86_64-unknown-linux-gnu
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          RUSTFLAGS: ""
       - run: cross build --locked --release --target aarch64-unknown-linux-gnu
       - run: aarch64-linux-gnu-strip --strip-unneeded target/aarch64-unknown-linux-gnu/release/arxumbra-subsystem
       - uses: actions/upload-artifact@v4
@@ -188,7 +202,7 @@ jobs:
 
   macos_aarch64:
     name: macOS-AArch64-Apple-M1
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 120
     env:
       CARGO_BUILD_TARGET: aarch64-apple-darwin
@@ -217,7 +231,7 @@ jobs:
 
   macos_x86_64:
     name: macOS-x86_64-Native
-    runs-on: macos-13
+    runs-on: macos-15-intel
     timeout-minutes: 120
     env:
       CARGO_BUILD_TARGET: x86_64-apple-darwin
