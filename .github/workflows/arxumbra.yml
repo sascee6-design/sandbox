@@ -1,12 +1,6 @@
 name: Arxumbra-Subsystem-Build
 
 on:
-  push:
-    paths:
-      - "Cargo.toml"
-      - "src/**"
-      - ".cargo/**"
-      - ".github/workflows/arxumbra.yml"
   workflow_dispatch:
 
 permissions:
@@ -27,8 +21,17 @@ jobs:
           workspaces: .
           shared-key: web-wasm32
       - run: sudo apt-get update && sudo apt-get install --yes binaryen
-      - run: cargo build --profile wasm-release --target wasm32-unknown-unknown
-      - run: wasm-opt -Oz target/wasm32-unknown-unknown/wasm-release/arxumbra-subsystem.wasm --output target/arxumbra-subsystem.wasm
+      - run: >-
+          cargo
+          --config 'target.wasm32-unknown-unknown.rustflags=["--cfg","getrandom_backend=\"wasm_js\""]'
+          --config 'profile.wasm-release.inherits="release"'
+          --config 'profile.wasm-release.opt-level=3'
+          --config 'profile.wasm-release.lto="fat"'
+          --config 'profile.wasm-release.codegen-units=1'
+          --config 'profile.wasm-release.panic="abort"'
+          --config 'profile.wasm-release.strip="symbols"'
+          build --profile wasm-release --target wasm32-unknown-unknown
+      - run: wasm-opt -O3 --enable-simd --strip-debug --strip-producers target/wasm32-unknown-unknown/wasm-release/arxumbra-subsystem.wasm --output target/arxumbra-subsystem.wasm
       - uses: actions/upload-artifact@v4
         with:
           name: Web-Subsystem-for-Arxumbra
@@ -41,7 +44,6 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - uses: android-actions/setup-android@v3
       - run: rustup toolchain install 1.97.1 --profile minimal
       - run: rustup default 1.97.1
       - run: rustup target add aarch64-linux-android
@@ -49,8 +51,13 @@ jobs:
         with:
           workspaces: .
           shared-key: android-aarch64
+      - run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865"
       - run: cargo install --locked cargo-ndk
-      - run: cargo ndk -t arm64-v8a -P 31 -o target/android/arm64 build --release
+      - run: |
+          export ANDROID_NDK_ROOT="$(find /usr/local/lib/android/sdk/ndk -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          cargo --config 'target.wasm32-unknown-unknown.rustflags=["--cfg","getrandom_backend=\"wasm_js\""]' --config 'profile.release.opt-level=3' --config 'profile.release.lto="fat"' --config 'profile.release.codegen-units=1' --config 'profile.release.panic="abort"' --config 'profile.release.strip="symbols"' ndk -t arm64-v8a -P 31 -o target/android/arm64 build --release
       - uses: actions/upload-artifact@v4
         with:
           name: AArch64-Android-Subsystem-for-Arxumbra
@@ -63,7 +70,6 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - uses: android-actions/setup-android@v3
       - run: rustup toolchain install 1.97.1 --profile minimal
       - run: rustup default 1.97.1
       - run: rustup target add x86_64-linux-android
@@ -71,8 +77,13 @@ jobs:
         with:
           workspaces: .
           shared-key: android-x86_64
+      - run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865"
       - run: cargo install --locked cargo-ndk
-      - run: cargo ndk -t x86_64 -P 31 -o target/android/x86_64 build --release
+      - run: |
+          export ANDROID_NDK_ROOT="$(find /usr/local/lib/android/sdk/ndk -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          cargo --config 'target.wasm32-unknown-unknown.rustflags=["--cfg","getrandom_backend=\"wasm_js\""]' --config 'profile.release.opt-level=3' --config 'profile.release.lto="fat"' --config 'profile.release.codegen-units=1' --config 'profile.release.panic="abort"' --config 'profile.release.strip="symbols"' ndk -t x86_64 -P 31 -o target/android/x86_64 build --release
       - uses: actions/upload-artifact@v4
         with:
           name: x86_64-Android-Subsystem-for-Arxumbra
@@ -93,7 +104,15 @@ jobs:
           workspaces: .
           shared-key: linux-aarch64
       - run: cargo install --locked cross
-      - run: cross build --release --target aarch64-unknown-linux-gnu
+      - run: >-
+          cross build
+          --config 'target.wasm32-unknown-unknown.rustflags=["--cfg","getrandom_backend=\"wasm_js\""]'
+          --config 'profile.release.opt-level=3'
+          --config 'profile.release.lto="fat"'
+          --config 'profile.release.codegen-units=1'
+          --config 'profile.release.panic="abort"'
+          --config 'profile.release.strip="symbols"'
+          --release --target aarch64-unknown-linux-gnu
       - uses: actions/upload-artifact@v4
         with:
           name: AArch64-Linux-Subsystem-for-Arxumbra
@@ -113,7 +132,15 @@ jobs:
         with:
           workspaces: .
           shared-key: linux-x86_64
-      - run: cargo build --release --target x86_64-unknown-linux-gnu
+      - run: >-
+          cargo
+          --config 'target.wasm32-unknown-unknown.rustflags=["--cfg","getrandom_backend=\"wasm_js\""]'
+          --config 'profile.release.opt-level=3'
+          --config 'profile.release.lto="fat"'
+          --config 'profile.release.codegen-units=1'
+          --config 'profile.release.panic="abort"'
+          --config 'profile.release.strip="symbols"'
+          build --release --target x86_64-unknown-linux-gnu
       - uses: actions/upload-artifact@v4
         with:
           name: x86_64-Linux-Subsystem-for-Arxumbra
@@ -133,7 +160,15 @@ jobs:
         with:
           workspaces: .
           shared-key: macos-aarch64
-      - run: cargo build --release --target aarch64-apple-darwin
+      - run: >-
+          cargo
+          --config 'target.wasm32-unknown-unknown.rustflags=["--cfg","getrandom_backend=\"wasm_js\""]'
+          --config 'profile.release.opt-level=3'
+          --config 'profile.release.lto="fat"'
+          --config 'profile.release.codegen-units=1'
+          --config 'profile.release.panic="abort"'
+          --config 'profile.release.strip="symbols"'
+          build --release --target aarch64-apple-darwin
       - uses: actions/upload-artifact@v4
         with:
           name: AArch64-macOS-Subsystem-for-Arxumbra
@@ -153,7 +188,15 @@ jobs:
         with:
           workspaces: .
           shared-key: macos-x86_64
-      - run: cargo build --release --target x86_64-apple-darwin
+      - run: >-
+          cargo
+          --config 'target.wasm32-unknown-unknown.rustflags=["--cfg","getrandom_backend=\"wasm_js\""]'
+          --config 'profile.release.opt-level=3'
+          --config 'profile.release.lto="fat"'
+          --config 'profile.release.codegen-units=1'
+          --config 'profile.release.panic="abort"'
+          --config 'profile.release.strip="symbols"'
+          build --release --target x86_64-apple-darwin
       - uses: actions/upload-artifact@v4
         with:
           name: x86_64-macOS-Subsystem-for-Arxumbra
@@ -176,7 +219,7 @@ jobs:
       - shell: cmd
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" amd64_arm64
-          cargo build --release --target aarch64-pc-windows-msvc
+          cargo --config "profile.release.opt-level=3" --config "profile.release.lto='fat'" --config "profile.release.codegen-units=1" --config "profile.release.panic='abort'" --config "profile.release.strip='symbols'" build --release --target aarch64-pc-windows-msvc
       - uses: actions/upload-artifact@v4
         with:
           name: AArch64-Windows-Subsystem-for-Arxumbra
@@ -199,7 +242,7 @@ jobs:
       - shell: cmd
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" amd64
-          cargo build --release --target x86_64-pc-windows-msvc
+          cargo --config "profile.release.opt-level=3" --config "profile.release.lto='fat'" --config "profile.release.codegen-units=1" --config "profile.release.panic='abort'" --config "profile.release.strip='symbols'" build --release --target x86_64-pc-windows-msvc
       - uses: actions/upload-artifact@v4
         with:
           name: x86_64-Windows-Subsystem-for-Arxumbra
