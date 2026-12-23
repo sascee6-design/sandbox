@@ -38,8 +38,6 @@ android {
     buildFeatures {
         prefab false
         buildConfig false
-        aidl false
-        renderscript false
         resValues false
         shaders false
     }
