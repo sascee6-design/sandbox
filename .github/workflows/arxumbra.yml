@@ -73,7 +73,7 @@ jobs:
       CARGO_PROFILE_RELEASE_DEBUG: "0"
       CARGO_PROFILE_RELEASE_INCREMENTAL: "false"
       RUSTFLAGS: -C target-cpu=cortex-a76 -C target-feature=+neon,+fp-armv8,+crc,+lse -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2
-      SDKMANAGER: /usr/local/lib/android/sdk/cmdline-tools/16.0/bin/sdkmanager
+      SDKMANAGER: /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install 1.97.1 --profile minimal && rustup default 1.97.1 && rustup target add aarch64-linux-android && cargo generate-lockfile
@@ -110,7 +110,7 @@ jobs:
       CARGO_PROFILE_RELEASE_DEBUG: "0"
       CARGO_PROFILE_RELEASE_INCREMENTAL: "false"
       RUSTFLAGS: -C target-cpu=x86-64-v3 -C target-feature=+avx2,+fma,+sse4.2 -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2
-      SDKMANAGER: /usr/local/lib/android/sdk/cmdline-tools/16.0/bin/sdkmanager
+      SDKMANAGER: /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install 1.97.1 --profile minimal && rustup default 1.97.1 && rustup target add x86_64-linux-android && cargo generate-lockfile
