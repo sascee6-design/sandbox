@@ -6,9 +6,16 @@ import { hash } from "./world";
 const TAU = Math.PI * 2;
 type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
 function makeTexture(w: number, h: number, scale: number, draw: Draw): Texture {
-  const canvas = document.createElement("canvas"); canvas.width = Math.ceil(w * scale); canvas.height = Math.ceil(h * scale);
-  const ctx = canvas.getContext("2d")!; ctx.scale(scale, scale); ctx.lineJoin = "round"; ctx.lineCap = "round"; draw(ctx, w, h);
-  return Texture.from(canvas);
+  const density = scale * 1.5;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(w * density); canvas.height = Math.ceil(h * density);
+  const ctx = canvas.getContext("2d", { alpha: true })!;
+  ctx.scale(density, density); ctx.lineJoin = "round"; ctx.lineCap = "round";
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  draw(ctx, w, h);
+  const texture = Texture.from(canvas);
+  texture.source.scaleMode = "linear"; texture.source.autoGenerateMipmaps = true;
+  return texture;
 }
 function gradient(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, stops: [number, string][]): CanvasGradient {
   const result = ctx.createLinearGradient(x0, y0, x1, y1); for (const [at, color] of stops) result.addColorStop(at, color); return result;
@@ -28,7 +35,15 @@ function stone(ctx: CanvasRenderingContext2D, size: number, seed: number, dark =
     ctx.strokeStyle = "rgba(24,25,35,.35)"; ctx.lineWidth = .7; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 5, y + 3); ctx.lineTo(x + 2, y + 8); ctx.lineTo(x + 8, y + 12); ctx.stroke();
     ctx.strokeStyle = "rgba(235,232,242,.09)"; ctx.beginPath(); ctx.moveTo(x + 1, y); ctx.lineTo(x + 6, y + 3); ctx.stroke();
   }
-  ctx.fillStyle = "rgba(255,255,255,.09)"; ctx.fillRect(0, 0, size, 1); ctx.fillStyle = "rgba(7,9,15,.2)"; ctx.fillRect(size - 2, 0, 2, size); ctx.fillRect(0, size - 2, size, 2);
+  for (let i = 0; i < 30; i++) {
+    const x = hash(i, seed, 16) * size, y = hash(i, seed, 17) * size, length = 1 + hash(i, seed, 18) * 5;
+    ctx.strokeStyle = i % 3 ? "rgba(9,13,22,.13)" : "rgba(255,255,255,.12)"; ctx.lineWidth = .35;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + length, y + (hash(i, seed, 19) - .5) * 2); ctx.stroke();
+  }
+  const sheen = gradient(ctx, 0, 0, size, size, [[0, "rgba(255,255,255,.13)"], [.32, "rgba(255,255,255,0)"], [.72, "rgba(9,12,22,0)"], [1, "rgba(5,8,15,.22)"]]);
+  ctx.fillStyle = sheen; ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = "rgba(255,255,255,.16)"; ctx.fillRect(0, 0, size, 1); ctx.fillRect(0, 0, 1, size);
+  ctx.fillStyle = "rgba(7,9,15,.28)"; ctx.fillRect(size - 2, 0, 2, size); ctx.fillRect(0, size - 2, size, 2);
 }
 function ore(ctx: CanvasRenderingContext2D, size: number, seed: number, tile: Tile): void {
   stone(ctx, size, seed, tile === Tile.Diamond || tile === Tile.Gold);
@@ -42,7 +57,7 @@ function ore(ctx: CanvasRenderingContext2D, size: number, seed: number, tile: Ti
   }
 }
 
-export function paintTile(ctx: CanvasRenderingContext2D, tile: Tile, px: number, py: number, size: number, variant: number, biome: number): void {
+function rasterTile(ctx: CanvasRenderingContext2D, tile: Tile, px: number, py: number, size: number, variant: number, biome: number): void {
   ctx.save(); ctx.translate(px, py); const seed = variant + tile * 19;
   if (tile === Tile.Stone || tile === Tile.Bedrock) stone(ctx, size, seed, tile === Tile.Bedrock);
   else if (tile >= Tile.Copper && tile <= Tile.Diamond) ore(ctx, size, seed, tile);
@@ -72,6 +87,28 @@ export function paintTile(ctx: CanvasRenderingContext2D, tile: Tile, px: number,
     for (let x = 5; x < size; x += 8) { ctx.strokeStyle = x % 3 ? "rgba(221,187,174,.2)" : "rgba(40,32,40,.32)"; ctx.beginPath(); ctx.moveTo(x, 0); ctx.bezierCurveTo(x - 3, 13, x + 4, 29, x, size); ctx.stroke(); }
   } else if (tile === Tile.Leaves) for (let i = 0; i < 24; i++) ellipse(ctx, hash(i, seed, 70) * size, hash(i, seed, 71) * size, 4 + hash(i, seed, 72) * 5, 2.5 + hash(i, seed, 73) * 3, i % 3 === 0 ? "#94aa96" : i % 2 ? "#5d7b69" : "#76917c", hash(i, seed, 74) * TAU);
   ctx.restore();
+}
+
+const TILE_SAMPLE = 96;
+const tileAtlases: HTMLCanvasElement[] = [];
+
+function buildTileAtlas(biome: number): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = TILE_SAMPLE * 4; canvas.height = TILE_SAMPLE * 16;
+  const ctx = canvas.getContext("2d", { alpha: true })!;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  for (let tile = 1; tile < 16; tile++) for (let variant = 0; variant < 4; variant++) {
+    ctx.save(); ctx.translate(variant * TILE_SAMPLE, tile * TILE_SAMPLE); ctx.scale(2, 2);
+    rasterTile(ctx, tile as Tile, 0, 0, 48, variant, biome); ctx.restore();
+  }
+  return canvas;
+}
+
+export function paintTile(ctx: CanvasRenderingContext2D, tile: Tile, px: number, py: number, size: number, variant: number, biome: number): void {
+  if (tile === Tile.Air) return;
+  let atlas = tileAtlases[biome];
+  if (atlas === undefined) { atlas = buildTileAtlas(biome); tileAtlases[biome] = atlas; }
+  ctx.drawImage(atlas, (variant & 3) * TILE_SAMPLE, tile * TILE_SAMPLE, TILE_SAMPLE, TILE_SAMPLE, px, py, size, size);
 }
 
 export interface CharacterTextures { hairBack: Texture; strand: Texture; ear: Texture; head: Texture; blink: Texture; torso: Texture; arm: Texture; thigh: Texture; boot: Texture; sword: Texture; shadow: Texture }
@@ -107,12 +144,11 @@ function createCharacterTextures(): CharacterTextures {
   return { hairBack, strand, ear, head: makeHead(false), blink: makeHead(true), torso, arm, thigh, boot, sword, shadow };
 }
 function createTrunk(biome: number, variant: number): Texture {
-  return makeTexture(150, 270, 1.5, (ctx, w, h) => {
+  return makeTexture(150, 270, 1.5, (ctx, _w, h) => {
     const lean = (hash(variant, biome, 200) - .5) * 28, colors = biome === 1 ? ["#817983", "#514e5b", "#353944"] : ["#806c6c", "#584c53", "#393640"];
     ctx.beginPath(); ctx.moveTo(55, h); ctx.quadraticCurveTo(68, 188, 63 + lean, 80); ctx.lineTo(75 + lean, 9); ctx.lineTo(91 + lean, 12); ctx.quadraticCurveTo(88, 95, 92, 167); ctx.quadraticCurveTo(94, 224, 111, h); ctx.lineTo(88, h - 4); ctx.lineTo(78, h - 20); ctx.lineTo(70, h - 3); ctx.closePath(); ctx.fillStyle = gradient(ctx, 45, 0, 112, 0, [[0, colors[0]], [.42, colors[1]], [1, colors[2]]]); ctx.fill(); ctx.strokeStyle = "#34323c"; ctx.lineWidth = 2; ctx.stroke();
     for (let branch = 0; branch < 6; branch++) { const side = branch % 2 ? 1 : -1, y = 45 + branch * 26, startX = 77 + lean * (1 - y / h); ctx.beginPath(); ctx.moveTo(startX, y + 35); ctx.quadraticCurveTo(startX + side * 24, y + 16, startX + side * (43 + branch * 2), y); ctx.quadraticCurveTo(startX + side * 34, y + 24, startX + 5, y + 43); ctx.closePath(); ctx.fillStyle = colors[branch % 3]; ctx.fill(); }
     for (let i = 0; i < 18; i++) { const x = 64 + hash(i, variant, 211) * 30, y = 35 + hash(i, variant, 212) * 215; ctx.strokeStyle = i % 3 ? "rgba(31,29,38,.28)" : "rgba(225,199,190,.17)"; ctx.beginPath(); ctx.moveTo(x, y); ctx.bezierCurveTo(x - 4, y + 12, x + 4, y + 26, x - 1, y + 39); ctx.stroke(); }
-    void w;
   });
 }
 function createCrown(biome: number, variant: number, cluster: number): Texture {
@@ -146,7 +182,6 @@ function createEnemy(kind: EnemyKind): Texture {
       const body = ctx.createRadialGradient(-12, -160, 4, 0, -120, 70); body.addColorStop(0, "#e5dfe8"); body.addColorStop(1, "#5c5469"); ctx.beginPath(); ctx.ellipse(0, -120, 50, 70, 0, 0, TAU); ctx.fillStyle = body; ctx.fill(); ellipse(ctx, 0, -130, 34, 19, "#292531"); ellipse(ctx, 7, -130, 12, 16, "#c3add8"); ellipse(ctx, 10, -136, 4, 5, "#fff5ff");
       for (let ring = 0; ring < 3; ring++) { ctx.strokeStyle = `rgba(203,185,227,${.55 - ring * .12})`; ctx.beginPath(); ctx.ellipse(0, -120, 75 + ring * 18, 38 + ring * 8, ring * .4, 0, TAU); ctx.stroke(); }
     }
-    void h;
   });
 }
 function createStructure(kind: string): Texture {
@@ -155,7 +190,6 @@ function createStructure(kind: string): Texture {
     ctx.translate(w / 2, h);
     if (gate) { ctx.strokeStyle = gradient(ctx, -60, -180, 60, 0, [[0, "#8c899c"], [1, "#414350"]]); ctx.lineWidth = 15; ctx.beginPath(); ctx.moveTo(-57, 0); ctx.lineTo(-54, -125); ctx.quadraticCurveTo(0, -205, 54, -125); ctx.lineTo(57, 0); ctx.stroke(); ctx.strokeStyle = "rgba(213,199,235,.55)"; ctx.lineWidth = 2; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(0, -96, 26 + i * 12, i * .4, Math.PI * 1.35 + i * .4); ctx.stroke(); } }
     else { ctx.beginPath(); ctx.moveTo(-29, 0); ctx.lineTo(-18, -88); ctx.lineTo(0, -132); ctx.lineTo(20, -86); ctx.lineTo(29, 0); ctx.closePath(); ctx.fillStyle = gradient(ctx, -25, -120, 25, 0, [[0, "#a09cac"], [.45, "#696a7b"], [1, "#383b49"]]); ctx.fill(); ctx.strokeStyle = "#30323e"; ctx.stroke(); ctx.strokeStyle = "#c6b6df"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, -70, 17, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-21, -70); ctx.lineTo(21, -70); ctx.moveTo(0, -93); ctx.lineTo(0, -45); ctx.stroke(); }
-    void w;
   });
 }
 function createSky(top: string, middle: string, bottom: string): Texture { return makeTexture(16, 512, 1, (ctx, w, h) => { ctx.fillStyle = gradient(ctx, 0, 0, 0, h, [[0, top], [.58, middle], [1, bottom]]); ctx.fillRect(0, 0, w, h); }); }

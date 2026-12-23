@@ -5,7 +5,6 @@ import type { Motion, Player } from "./types";
 import { clamp, lerp } from "./world";
 
 interface LegPose { x: number; y: number; bend: number; boot: number }
-const TAU = Math.PI * 2;
 const ease = (t: number) => { const v = clamp(t, 0, 1); return v * v * (3 - 2 * v); };
 function sprite(texture: Texture, parent: Container, width: number, height: number, ax = .5, ay = .5): Sprite {
   const part = new Sprite(texture); part.anchor.set(ax, ay); part.width = width; part.height = height; parent.addChild(part); return part;
@@ -17,6 +16,7 @@ export class CharacterRig {
   private readonly head: Sprite; private readonly torso: Sprite; private readonly arms: Sprite[] = []; private readonly thighs: Sprite[] = []; private readonly boots: Sprite[] = [];
   private readonly sword: Sprite; private readonly shadow: Sprite;
   private readonly poseA: LegPose = { x: 0, y: 0, bend: 1, boot: 0 }; private readonly poseB: LegPose = { x: 0, y: 0, bend: 1, boot: 0 };
+  private readonly springOut = new Float64Array(2);
   private phase = 0; private ear = 0; private earVelocity = 0; private hair = 0; private hairVelocity = 0;
   private lean = 0; private leanVelocity = 0; private headTilt = 0; private headVelocity = 0; private lastTint = 0xffffff;
   constructor(private readonly textures: CharacterTextures) {
@@ -47,11 +47,11 @@ export class CharacterRig {
   private solveLeg(side: number, player: Player): void {
     this.computePose(player.previousMotion, side, this.poseA); this.computePose(player.motion, side, this.poseB);
     const t = ease(player.blend), footX = lerp(this.poseA.x, this.poseB.x, t), footY = lerp(this.poseA.y, this.poseB.y, t), hipX = side === 0 ? -8 : 8, hipY = -35, upper = 19, lower = 25;
-    const dx = footX - hipX, dy = footY - 5 - hipY, raw = Math.hypot(dx, dy) || 1, distance = clamp(raw, 3, upper + lower - .01), ux = dx / raw, uy = dy / raw;
+    const dx = footX - hipX, dy = footY - 5 - hipY, raw = Math.sqrt(dx * dx + dy * dy) || 1, distance = clamp(raw, 3, upper + lower - .01), ux = dx / raw, uy = dy / raw;
     const along = (upper * upper - lower * lower + distance * distance) / (2 * distance), height = Math.sqrt(Math.max(0, upper * upper - along * along)), bend = lerp(this.poseA.bend, this.poseB.bend, t);
     const kneeX = hipX + ux * along - uy * height * bend, kneeY = hipY + uy * along + ux * height * bend, thigh = this.thighs[side], boot = this.boots[side];
-    thigh.position.set(hipX, hipY); thigh.height = Math.hypot(kneeX - hipX, kneeY - hipY) + 2; thigh.rotation = Math.atan2(kneeY - hipY, kneeX - hipX) - Math.PI / 2;
-    boot.position.set(kneeX, kneeY); boot.height = Math.hypot(footX - kneeX, footY - 5 - kneeY) + 7; boot.rotation = Math.atan2(footY - 5 - kneeY, footX - kneeX) - Math.PI / 2 + lerp(this.poseA.boot, this.poseB.boot, t) * .25;
+    thigh.position.set(hipX, hipY); thigh.height = Math.sqrt((kneeX - hipX) * (kneeX - hipX) + (kneeY - hipY) * (kneeY - hipY)) + 2; thigh.rotation = Math.atan2(kneeY - hipY, kneeX - hipX) - Math.PI / 2;
+    boot.position.set(kneeX, kneeY); boot.height = Math.sqrt((footX - kneeX) * (footX - kneeX) + (footY - 5 - kneeY) * (footY - 5 - kneeY)) + 7; boot.rotation = Math.atan2(footY - 5 - kneeY, footX - kneeX) - Math.PI / 2 + lerp(this.poseA.boot, this.poseB.boot, t) * .25;
   }
   private armAngle(motion: Motion, front: boolean): number {
     const running = motion === "run", moving = running || motion === "walk", swing = moving ? Math.sin(this.phase + (front ? 0 : Math.PI)) * (running ? .9 : .5) : 0;
@@ -67,17 +67,18 @@ export class CharacterRig {
     arm.position.set(shoulderX, shoulderY); arm.rotation = -angle * side;
     if (front) { this.sword.position.set(handX, handY + 8); this.sword.rotation = -angle - .12; this.sword.visible = player.motion === "strike" || player.previousMotion === "strike" && player.blend < .6; }
   }
-  private spring(value: number, velocity: number, target: number, stiffness: number, damping: number, dt: number): [number, number] {
-    velocity += (target - value) * stiffness * dt; velocity *= Math.exp(-damping * dt); value += velocity * dt; return [value, velocity];
+  private spring(value: number, velocity: number, target: number, stiffness: number, damping: number, dt: number): void {
+    velocity += (target - value) * stiffness * dt; velocity *= Math.exp(-damping * dt); value += velocity * dt;
+    this.springOut[0] = value; this.springOut[1] = velocity;
   }
   update(player: Player, dt: number, time: number): void {
     dt = Math.min(dt, .04); const running = player.motion === "run" || player.previousMotion === "run", moving = running || player.motion === "walk" || player.previousMotion === "walk";
     this.phase += dt * (moving ? running ? 14 : 9 : 2) * Math.max(.3, Math.min(1.4, Math.abs(player.vx) / 3));
     const speed = clamp(player.vx / 8, -1, 1), air = player.grounded ? 0 : 1;
-    [this.ear, this.earVelocity] = this.spring(this.ear, this.earVelocity, -speed * .24 + Math.sin(time * 1.7) * .025, 65, 9, dt);
-    [this.hair, this.hairVelocity] = this.spring(this.hair, this.hairVelocity, -speed * .32 + air * .08, 48, 8, dt);
-    [this.lean, this.leanVelocity] = this.spring(this.lean, this.leanVelocity, player.motion === "dash" ? -.3 : speed * .12, 85, 12, dt);
-    [this.headTilt, this.headVelocity] = this.spring(this.headTilt, this.headVelocity, -this.lean * .5 + (player.motion === "hurt" ? -.15 : 0), 75, 11, dt);
+    this.spring(this.ear, this.earVelocity, -speed * .24 + Math.sin(time * 1.7) * .025, 65, 9, dt); this.ear = this.springOut[0]; this.earVelocity = this.springOut[1];
+    this.spring(this.hair, this.hairVelocity, -speed * .32 + air * .08, 48, 8, dt); this.hair = this.springOut[0]; this.hairVelocity = this.springOut[1];
+    this.spring(this.lean, this.leanVelocity, player.motion === "dash" ? -.3 : speed * .12, 85, 12, dt); this.lean = this.springOut[0]; this.leanVelocity = this.springOut[1];
+    this.spring(this.headTilt, this.headVelocity, -this.lean * .5 + (player.motion === "hurt" ? -.15 : 0), 75, 11, dt); this.headTilt = this.springOut[0]; this.headVelocity = this.springOut[1];
     this.body.rotation = this.lean; this.head.rotation = this.headTilt; this.hairBack.rotation = this.hair;
     for (let i = 0; i < this.ears.length; i++) this.ears[i].rotation = this.ear + Math.sin(time * 2 + i) * .018;
     for (let i = 0; i < this.strands.length; i++) this.strands[i].rotation = this.hair * (1.1 + i * .12) + Math.sin(time * 2.2 + i) * .02;
@@ -86,7 +87,6 @@ export class CharacterRig {
     this.torso.scale.y = 1 + Math.sin(time * 2.1) * (moving ? .003 : .012); this.shadow.alpha = player.grounded ? .8 : clamp(1 - player.airTime * .6, .15, .7);
     this.shadow.scale.x = player.grounded ? 1 : .75; this.view.alpha = player.invulnerable > 0 && Math.floor(time * 22) % 2 ? .55 : 1;
     if (player.motion === "land") this.body.scale.y = 1 - clamp(player.landForce, 0, 1) * .08; else this.body.scale.y = 1;
-    this.root.position.y = Math.sin(this.phase * 2) * (moving ? 1.2 : 0); this.front.rotation = 0; this.back.rotation = 0;
-    void TAU;
+    this.root.position.y = Math.sin(this.phase * 2) * (moving ? 1.2 : 0);
   }
 }

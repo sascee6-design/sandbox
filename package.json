@@ -1,10 +1,14 @@
 {
   "name": "arxumbra-workspace",
   "private": true,
-  "workspaces": ["TS"],
+  "workspaces": [
+    "TS"
+  ],
   "scripts": {
     "dev": "npm run dev --workspace TS",
     "build": "npm run build --workspace TS && cp -r TS/dist/. ./dist/",
-    "preview": "npm run preview --workspace TS"
+    "preview": "npm run preview --workspace TS",
+    "start": "node TS/preview-server.mjs",
+    "typecheck": "npm run typecheck --workspace TS"
   }
 }

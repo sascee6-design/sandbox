@@ -1,16 +1,8 @@
 import { CHUNK, Tile, WORLD_BOTTOM } from "./types";
 import type { TreeData } from "./types";
 
-export const TILE_INFO = [
-  { name: "air", solid: false, hardness: 0, drop: "" }, { name: "grass", solid: true, hardness: .38, drop: "grass" },
-  { name: "dirt", solid: true, hardness: .44, drop: "dirt" }, { name: "stone", solid: true, hardness: 1.05, drop: "stone" },
-  { name: "crystal", solid: true, hardness: 1.25, drop: "crystal" }, { name: "snow", solid: true, hardness: .36, drop: "snow" },
-  { name: "sand", solid: true, hardness: .32, drop: "sand" }, { name: "moonstone", solid: true, hardness: 1.45, drop: "moonstone" },
-  { name: "wood", solid: true, hardness: .62, drop: "wood" }, { name: "leaves", solid: false, hardness: .18, drop: "leaves" },
-  { name: "bedrock", solid: true, hardness: Infinity, drop: "" }, { name: "copper", solid: true, hardness: 1.05, drop: "copper" },
-  { name: "bronze", solid: true, hardness: 1.2, drop: "bronze" }, { name: "iron", solid: true, hardness: 1.45, drop: "iron" },
-  { name: "gold", solid: true, hardness: 1.3, drop: "gold" }, { name: "diamond", solid: true, hardness: 1.9, drop: "diamond" },
-] as const;
+export const TILE_HARDNESS = Float64Array.from([0, .38, .44, 1.05, 1.25, .36, .32, 1.45, .62, .18, Infinity, 1.05, 1.2, 1.45, 1.3, 1.9]);
+const TILE_SOLID = Uint8Array.from([0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1]);
 export const STRUCTURES = [{ kind: "wind", x: 12 }, { kind: "step", x: -16 }, { kind: "warden", x: 64 }, { kind: "oracle", x: -64 }] as const;
 export interface Chunk { cx: number; cy: number; tiles: Uint8Array; revision: number; seen: number }
 export const mod = (n: number, m: number) => ((n % m) + m) % m;
@@ -36,19 +28,21 @@ export class World {
   readonly removedTrees = new Set<number>();
   private readonly edits = new Map<number, Map<number, Tile>>();
   private readonly heights = new Map<number, number>();
+  private readonly structureHeights = new Float64Array(STRUCTURES.length);
   private clock = 0;
-  constructor(public seed: number) {}
-  reset(seed: number): void { this.generation++; this.seed = seed | 0; this.chunks.clear(); this.edits.clear(); this.heights.clear(); this.removedTrees.clear(); }
+  constructor(public seed: number) { this.seed |= 0; this.resetStructureHeights(); }
+  private resetStructureHeights(): void { for (let i = 0; i < STRUCTURES.length; i++) this.structureHeights[i] = this.rawHeight(STRUCTURES[i].x); }
+  reset(seed: number): void { this.generation++; this.seed = seed | 0; this.chunks.clear(); this.edits.clear(); this.heights.clear(); this.removedTrees.clear(); this.resetStructureHeights(); }
   private rawHeight(x: number): number {
     return 2 + noise1(x * .017, this.seed) * 7.5 + noise1(x * .068, this.seed + 91) * 2.8 + Math.abs(noise1(x * .008, this.seed + 701) - .5) * 4;
   }
   surface(x: number): number {
     x = Math.floor(x); const cached = this.heights.get(x); if (cached !== undefined) return cached;
     let height = this.rawHeight(x);
-    for (const structure of STRUCTURES) { const distance = Math.abs(x - structure.x); if (distance < 8) height = lerp(this.rawHeight(structure.x), height, smooth(distance / 8)); }
+    for (let i = 0; i < STRUCTURES.length; i++) { const distance = Math.abs(x - STRUCTURES[i].x); if (distance < 8) height = lerp(this.structureHeights[i], height, smooth(distance / 8)); }
     const result = Math.floor(height); if (this.heights.size > 8192) this.heights.clear(); this.heights.set(x, result); return result;
   }
-  private nearStructure(x: number, radius: number): boolean { return STRUCTURES.some(structure => Math.abs(structure.x - x) < radius); }
+  private nearStructure(x: number, radius: number): boolean { for (const structure of STRUCTURES) if (Math.abs(structure.x - x) < radius) return true; return false; }
   private generate(x: number, y: number): Tile {
     if (y >= WORLD_BOTTOM) return Tile.Bedrock;
     const surface = this.surface(x), depth = y - surface, biome = biomeAt(x);
@@ -87,7 +81,7 @@ export class World {
     chunk.tiles[index] = tile; chunk.revision++;
     if (record) { let changes = this.edits.get(key); if (!changes) { changes = new Map(); this.edits.set(key, changes); } changes.set(index, tile); }
   }
-  solid(x: number, y: number): boolean { return TILE_INFO[this.get(x, y)].solid; }
+  solid(x: number, y: number): boolean { return TILE_SOLID[this.get(x, y)] !== 0; }
   ensure(x: number, y: number, rx: number, ry: number): void {
     this.clock++;
     for (let cy = Math.floor((y - ry) / CHUNK); cy <= Math.floor((y + ry) / CHUNK); cy++) for (let cx = Math.floor((x - rx) / CHUNK); cx <= Math.floor((x + rx) / CHUNK); cx++) this.getChunk(cx, cy);
@@ -99,7 +93,7 @@ export class World {
     const biome = biomeAt(x);
     return { id: x, x, y: this.surface(x), height: 4.2 + hash(x, 45, this.seed) * 2.8, variant: Math.floor(hash(x, 46, this.seed) * 4), biome };
   }
-  trees(minX: number, maxX: number): TreeData[] { const result: TreeData[] = []; for (let x = Math.floor(minX); x <= Math.ceil(maxX); x++) { const tree = this.treeAt(x); if (tree) result.push(tree); } return result; }
+  trees(minX: number, maxX: number, out: TreeData[]): TreeData[] { out.length = 0; for (let x = Math.floor(minX), end = Math.ceil(maxX); x <= end; x++) { const tree = this.treeAt(x); if (tree) out.push(tree); } return out; }
   serializeEdits(limit = 5000): [number, number, number][] {
     const result: [number, number, number][] = [];
     this.edits.forEach((changes, key) => {

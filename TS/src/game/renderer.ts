@@ -2,12 +2,12 @@ import { Application, Container, Graphics, Sprite, Texture } from "pixi.js";
 import { CharacterRig } from "./character";
 import { paintTile, TextureLibrary } from "./textures";
 import { CHUNK, TILE, Tile } from "./types";
-import type { Enemy, Particle, Player, Progress, Projectile, TreeData } from "./types";
+import type { Enemy, ParticlePool, Player, Progress, Projectile, TreeData } from "./types";
 import { biomeAt, chunkKey, clamp, hash, lerp, mod, STRUCTURES, World } from "./world";
 
 export interface Camera { x: number; y: number; zoom: number; shakeX: number; shakeY: number }
 export interface RenderModel {
-  world: World; player: Player; remotePlayer: Player | null; enemies: Enemy[]; projectiles: Projectile[]; particles: Particle[];
+  world: World; player: Player; remotePlayer: Player | null; enemies: Enemy[]; projectiles: Projectile[]; particles: ParticlePool;
   progress: Progress; camera: Camera; hour: number; time: number; dt: number; alpha: number;
   pointerX: number; pointerY: number; mining: number; canPlace: boolean;
 }
@@ -28,6 +28,7 @@ export class PixiRenderer {
   private readonly sun: Sprite; private readonly moon: Sprite; private readonly chunks = new Map<number, ChunkView>(); private readonly treeViews = new Map<number, TreeView>();
   private readonly enemyViews = new Map<number, Sprite>(); private readonly structureViews: Sprite[] = []; private readonly projectileViews: Sprite[] = []; private readonly particleViews: Sprite[] = [];
   private frame = 0; private treeClock = 0; private skyClock = 0; private windClock = 0; private skyX = Infinity; private skyY = Infinity;
+  private readonly visibleTrees: TreeData[] = [];
   private lastTint = 0xffffff; private lastWorld: World | null = null; private lastSeed: number | null = null; private lastGeneration = -1;
 
   private constructor(readonly app: Application) {
@@ -49,11 +50,11 @@ export class PixiRenderer {
   }
   static async create(canvas: HTMLCanvasElement): Promise<PixiRenderer> {
     const app = new Application();
-    await app.init({ canvas, resizeTo: window, preference: "webgl", powerPreference: "high-performance", resolution: Math.min(window.devicePixelRatio || 1, 1.6), autoDensity: true, antialias: false, backgroundColor: 0x111522, clearBeforeRender: true });
+    await app.init({ canvas, resizeTo: window, preference: "webgl", powerPreference: "high-performance", resolution: Math.min(window.devicePixelRatio || 1, 1.75), autoDensity: true, antialias: false, backgroundColor: 0x111522, clearBeforeRender: true });
     app.stage.eventMode = "none"; app.ticker.maxFPS = 60; return new PixiRenderer(app);
   }
   private bakeChunk(view: ChunkView, world: World, cx: number, cy: number): void {
-    const resolution = 32 / TILE, ctx = view.canvas.getContext("2d")!;
+    const resolution = 48 / TILE, ctx = view.canvas.getContext("2d", { alpha: true })!;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, view.canvas.width, view.canvas.height); ctx.setTransform(resolution, 0, 0, resolution, 0, 0);
     const chunk = world.getChunk(cx, cy);
     for (let y = 0; y < CHUNK; y++) for (let x = 0; x < CHUNK; x++) {
@@ -67,15 +68,18 @@ export class PixiRenderer {
     for (let cy = minCY; cy <= maxCY; cy++) for (let cx = minCX; cx <= maxCX; cx++) {
       const key = chunkKey(cx, cy), chunk = model.world.getChunk(cx, cy); let view = this.chunks.get(key);
       if (!view) {
-        const canvas = document.createElement("canvas"); canvas.width = canvas.height = CHUNK * 32;
-        const texture = Texture.from(canvas), sprite = new Sprite(texture); sprite.position.set(cx * CHUNK * TILE, cy * CHUNK * TILE); sprite.width = sprite.height = CHUNK * TILE;
+        const canvas = document.createElement("canvas"); canvas.width = canvas.height = CHUNK * 48;
+        const texture = Texture.from(canvas); texture.source.scaleMode = "linear"; texture.source.autoGenerateMipmaps = true;
+        const sprite = new Sprite(texture); sprite.position.set(cx * CHUNK * TILE, cy * CHUNK * TILE); sprite.width = sprite.height = CHUNK * TILE;
         this.terrain.addChild(sprite); view = { sprite, texture, canvas, revision: 0, used: this.frame }; this.chunks.set(key, view);
       }
       view.sprite.visible = true; view.used = this.frame; if (view.revision !== chunk.revision) this.bakeChunk(view, model.world, cx, cy); view.sprite.tint = this.lastTint;
     }
-    if (this.chunks.size > 36) {
-      const candidates = [...this.chunks.entries()].filter(([, view]) => !view.sprite.visible).sort((a, b) => a[1].used - b[1].used);
-      while (this.chunks.size > 30 && candidates.length) { const [key, view] = candidates.shift()!; view.sprite.destroy(); view.texture.destroy(true); this.chunks.delete(key); }
+    while (this.chunks.size > 30) {
+      let oldestKey = 0, oldestFrame = Infinity, oldest: ChunkView | null = null;
+      for (const [key, candidate] of this.chunks) if (!candidate.sprite.visible && candidate.used < oldestFrame) { oldestKey = key; oldestFrame = candidate.used; oldest = candidate; }
+      if (oldest === null) break;
+      oldest.sprite.destroy(); oldest.texture.destroy(true); this.chunks.delete(oldestKey);
     }
   }
   private createTree(data: TreeData): TreeView {
@@ -87,7 +91,7 @@ export class PixiRenderer {
   }
   private syncTrees(model: RenderModel, minX: number, maxX: number): void {
     for (const view of this.treeViews.values()) view.root.visible = false;
-    for (const tree of model.world.trees(minX, maxX)) {
+    for (const tree of model.world.trees(minX, maxX, this.visibleTrees)) {
       let view = this.treeViews.get(tree.id); if (!view) { view = this.createTree(tree); this.treeViews.set(tree.id, view); }
       view.root.visible = true; view.used = this.frame; view.trunk.tint = this.lastTint; for (const leaf of view.leaves) leaf.tint = this.lastTint;
     }
@@ -144,14 +148,14 @@ export class PixiRenderer {
     }
   }
   private syncParticles(model: RenderModel): void {
-    const rings = this.target;
+    const rings = this.target, pool = model.particles;
     for (let i = 0; i < this.particleViews.length; i++) {
-      const view = this.particleViews[i], data = model.particles[i];
-      if (data.active && data.kind === "ring") { const t = clamp(data.life / data.maxLife, 0, 1); rings.circle(data.x * TILE, data.y * TILE, data.size * TILE * (1 - t + .15)).stroke({ color: data.color, width: 1.5, alpha: t * .65 }); }
-      view.visible = data.active && data.kind !== "ring"; if (!view.visible) continue;
-      const t = clamp(data.life / data.maxLife, 0, 1); view.position.set(lerp(data.oldX, data.x, model.alpha) * TILE, lerp(data.oldY, data.y, model.alpha) * TILE);
-      const size = Math.max(2, data.size * TILE * (data.kind === "dust" ? 2.2 : 1.5)); view.width = data.kind === "leaf" ? size * 1.7 : size; view.height = data.kind === "leaf" ? size * .65 : size;
-      view.rotation = data.kind === "leaf" ? data.life * 5 : 0; view.alpha = data.kind === "dust" ? t * .42 : Math.min(1, t * 1.5); view.tint = data.color;
+      const view = this.particleViews[i], active = pool.active[i] !== 0, kind = pool.kind[i];
+      if (active && kind === 3) { const t = clamp(pool.life[i] / pool.maxLife[i], 0, 1); rings.circle(pool.x[i] * TILE, pool.y[i] * TILE, pool.size[i] * TILE * (1 - t + .15)).stroke({ color: pool.color[i], width: 1.5, alpha: t * .65 }); }
+      view.visible = active && kind !== 3; if (!view.visible) continue;
+      const t = clamp(pool.life[i] / pool.maxLife[i], 0, 1); view.position.set(lerp(pool.oldX[i], pool.x[i], model.alpha) * TILE, lerp(pool.oldY[i], pool.y[i], model.alpha) * TILE);
+      const size = Math.max(2, pool.size[i] * TILE * (kind === 0 ? 2.2 : 1.5)); view.width = kind === 2 ? size * 1.7 : size; view.height = kind === 2 ? size * .65 : size;
+      view.rotation = kind === 2 ? pool.life[i] * 5 : 0; view.alpha = kind === 0 ? t * .42 : Math.min(1, t * 1.5); view.tint = pool.color[i];
     }
   }
   private syncTarget(model: RenderModel): void {

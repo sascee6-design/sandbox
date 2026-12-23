@@ -3,10 +3,10 @@ import { AudioEngine } from "./audio";
 import { NetworkSession } from "./network";
 import type { RemotePose } from "./network";
 import { PixiRenderer } from "./renderer";
-import type { Camera } from "./renderer";
-import { DAY_SECONDS, FIXED_STEP, Tile, TILE, WORLD_BOTTOM } from "./types";
-import type { Body, Enemy, EnemyKind, Hud, Inventory, Mode, Particle, Player, Progress, Projectile, SaveData, TreeData } from "./types";
-import { clamp, lerp, STRUCTURES, TILE_INFO, World } from "./world";
+import type { Camera, RenderModel } from "./renderer";
+import { DAY_SECONDS, FIXED_STEP, ParticlePool, Tile, TILE, WORLD_BOTTOM } from "./types";
+import type { Body, Enemy, EnemyKind, Hud, Inventory, Mode, ParticleKind, Player, Progress, Projectile, SaveData, TreeData } from "./types";
+import { clamp, lerp, STRUCTURES, TILE_HARDNESS, World } from "./world";
 
 const SAVE_KEY = "u64-pixi-world-v3";
 const DEFAULT_LOADOUT: Tile[] = [Tile.Dirt, Tile.Grass, Tile.Stone, Tile.Wood, Tile.Leaves, Tile.Sand, Tile.Snow, Tile.Crystal, Tile.Moonstone, Tile.Air];
@@ -28,7 +28,6 @@ function progressState(creative: boolean): Progress { return { shards: 0, xp: 0,
 function inventoryState(creative: boolean): Inventory {
   return { dirt: creative ? 999 : 14, grass: creative ? 999 : 0, stone: creative ? 999 : 4, wood: creative ? 999 : 6, leaves: creative ? 999 : 0, sand: creative ? 999 : 0, snow: creative ? 999 : 0, crystal: creative ? 999 : 0, moonstone: creative ? 999 : 0, copper: creative ? 999 : 0, bronze: creative ? 999 : 0, iron: creative ? 999 : 0, gold: creative ? 999 : 0, diamond: creative ? 999 : 0, berries: creative ? 999 : 3 };
 }
-function particleState(): Particle { return { active: false, x: 0, y: 0, oldX: 0, oldY: 0, vx: 0, vy: 0, life: 0, maxLife: 1, size: .1, gravity: 0, drag: 0, color: 0xffffff, kind: "dust" }; }
 function projectileState(): Projectile { return { active: false, kind: "orb", x: 0, y: 0, oldX: 0, oldY: 0, vx: 0, vy: 0, radius: .2, damage: 10, life: 0, gravity: 0, rotation: 0 }; }
 class Random {
   constructor(public state: number) { if (!state) this.state = 0x72f31a9b; }
@@ -39,7 +38,7 @@ export class GameEngine {
   readonly audio = new AudioEngine(); readonly world: World;
   player = playerState(); progress = progressState(false); inventory = inventoryState(false); mode: Mode = "journey"; hour = 7.2; selected = 0;
   loadout: Tile[] = [...DEFAULT_LOADOUT]; started = false; paused = true; hasSave = false;
-  private readonly enemies: Enemy[] = []; private readonly particles = Array.from({ length: 300 }, particleState); private readonly projectiles = Array.from({ length: 120 }, projectileState);
+  private readonly enemies: Enemy[] = []; private readonly particles = new ParticlePool(); private readonly projectiles = Array.from({ length: 120 }, projectileState);
   private readonly keys = new Set<string>(); private readonly touch = { left: false, right: false, run: false, jump: false };
   private readonly pressed: Pressed = { jump: false, attack: false, dash: false, interact: false, place: false, fly: false };
   private readonly pointer: Pointer = { x: 0, y: 0, worldX: -1001, worldY: -1001, mine: false };
@@ -50,11 +49,13 @@ export class GameEngine {
   private canPlace = false; private interaction = ""; private message = ""; private messageId = 0; private messageTimer = 0;
   private boss: EnemyKind | null = null; private arenaX = 0; private network: NetworkSession | null = null; private networkSession = false; private networkClock = 0;
   private remoteTarget: Player | null = null; private remotePlayer: Player | null = null; private disposed = false;
+  private readonly frameModel: RenderModel;
 
   private constructor(private readonly canvas: HTMLCanvasElement, private readonly renderer: PixiRenderer, private readonly onHud: (hud: Hud) => void) {
     const save = this.readSave(); this.world = new World(save?.seed ?? GameEngine.randomSeed()); this.random = new Random(this.world.seed ^ 0x51a3);
     if (save) this.applySave(save); else this.placeAtSurface(0);
     this.camera.x = this.player.x; this.camera.y = this.player.y - 2; this.pointer.x = this.renderer.width * .65; this.pointer.y = this.renderer.height * .5;
+    this.frameModel = { world: this.world, player: this.player, remotePlayer: null, enemies: this.enemies, projectiles: this.projectiles, particles: this.particles, progress: this.progress, camera: this.camera, hour: this.hour, time: 0, dt: 0, alpha: 0, pointerX: -1001, pointerY: -1001, mining: 0, canPlace: false };
     this.bind(); this.ensureChunks(); this.emitHud(); this.renderer.app.ticker.add(this.tick);
   }
   static async create(canvas: HTMLCanvasElement, onHud: (hud: Hud) => void): Promise<GameEngine> { return new GameEngine(canvas, await PixiRenderer.create(canvas), onHud); }
@@ -74,7 +75,7 @@ export class GameEngine {
   private save(): void {
     if (!this.started || this.player.dead || this.networkSession) return;
     const data: SaveData = { version: 3, seed: this.world.seed, mode: this.mode, hour: this.hour, player: { x: this.player.x, y: this.player.y, hp: this.player.hp, hunger: this.player.hunger }, inventory: { ...this.inventory }, progress: { ...this.progress }, selected: this.selected, loadout: [...this.loadout], edits: this.world.serializeEdits(), removedTrees: [...this.world.removedTrees] };
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); this.hasSave = true; } catch { /* local play continues */ }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); this.hasSave = true; } catch {}
   }
   private placeAtSurface(x: number): void { this.player.x = x; this.player.y = this.world.surface(Math.floor(x)) - .0001; this.player.vx = this.player.vy = 0; this.player.grounded = true; this.syncOld(); }
   private syncOld(): void { this.player.oldX = this.player.x; this.player.oldY = this.player.y; }
@@ -117,7 +118,11 @@ export class GameEngine {
       while (this.accumulator >= FIXED_STEP && !this.player.dead) { this.update(FIXED_STEP); this.accumulator -= FIXED_STEP; this.clearPressed(); }
       this.audio.update(dt, true, this.hour);
     } else { this.accumulator = 0; this.clearPressed(); if (!this.started) { this.time += dt; this.updateCamera(dt, true); } }
-    this.updatePointer(); this.renderer.render({ world: this.world, player: this.player, remotePlayer: this.remotePlayer, enemies: this.enemies, projectiles: this.projectiles, particles: this.particles, progress: this.progress, camera: this.camera, hour: this.hour, time: this.time, dt: visualDt, alpha: this.accumulator / FIXED_STEP, pointerX: this.pointer.worldX, pointerY: this.pointer.worldY, mining: this.mining, canPlace: this.canPlace });
+    this.updatePointer();
+    const frame = this.frameModel; frame.player = this.player; frame.progress = this.progress; frame.remotePlayer = this.remotePlayer;
+    frame.hour = this.hour; frame.time = this.time; frame.dt = visualDt; frame.alpha = this.accumulator / FIXED_STEP;
+    frame.pointerX = this.pointer.worldX; frame.pointerY = this.pointer.worldY; frame.mining = this.mining; frame.canPlace = this.canPlace;
+    this.renderer.render(frame);
     this.hudClock -= dt; if (this.hudClock <= 0) { this.emitHud(); this.hudClock = .25; }
   };
   private update(dt: number): void {
@@ -179,11 +184,12 @@ export class GameEngine {
     const oldY = body.y, ny = body.y + body.vy * dt;
     if (body.vy >= 0) {
       let floor = Infinity;
-      for (const x of [body.x - body.w * .43, body.x + body.w * .43]) { const ty = Math.floor(ny); if (this.world.solid(Math.floor(x), ty) && oldY <= ty + .08) floor = Math.min(floor, ty); }
+      const ty = Math.floor(ny), left = Math.floor(body.x - body.w * .43), right = Math.floor(body.x + body.w * .43);
+      if (oldY <= ty + .08) { if (this.world.solid(left, ty)) floor = ty; if (this.world.solid(right, ty) && ty < floor) floor = ty; }
       if (floor < Infinity) { body.y = floor - .0001; body.vy = 0; body.grounded = true; } else body.y = ny;
     } else {
-      const head = ny - body.h; let hit = false;
-      for (const x of [body.x - body.w * .43, body.x + body.w * .43]) if (this.world.solid(Math.floor(x), Math.floor(head))) hit = true;
+      const head = ny - body.h, ty = Math.floor(head), left = Math.floor(body.x - body.w * .43), right = Math.floor(body.x + body.w * .43);
+      const hit = this.world.solid(left, ty) || this.world.solid(right, ty);
       if (hit) { body.y = Math.floor(head) + 1 + body.h + .0001; body.vy = 0; } else body.y = ny;
     }
   }
@@ -202,7 +208,7 @@ export class GameEngine {
   private primaryAction(touch: boolean): void {
     this.updatePointer(); if (this.enemyUnderPointer()) { this.pressed.attack = true; return; }
     const tx = Math.floor(this.pointer.worldX), ty = Math.floor(this.pointer.worldY), tile = this.world.get(tx, ty), distance = Math.hypot(tx + .5 - this.player.x, ty + .5 - (this.player.y - .7));
-    if ((tile !== Tile.Air && distance <= 5.6 && Number.isFinite(TILE_INFO[tile].hardness)) || this.treeAtPointer()) { this.pointer.mine = true; this.mineX = tx; this.mineY = ty; return; }
+    if ((tile !== Tile.Air && distance <= 5.6 && Number.isFinite(TILE_HARDNESS[tile])) || this.treeAtPointer()) { this.pointer.mine = true; this.mineX = tx; this.mineY = ty; return; }
     if (this.canPlaceAt(tx, ty)) this.pressed.place = true; else if (!touch) this.pressed.attack = true;
   }
   private treeAtPointer(): TreeData | null {
@@ -227,13 +233,13 @@ export class GameEngine {
       return;
     }
     const tx = Math.floor(this.pointer.worldX), ty = Math.floor(this.pointer.worldY), tile = this.world.get(tx, ty), distance = Math.hypot(tx + .5 - this.player.x, ty + .5 - (this.player.y - .7));
-    if (tile === Tile.Air || distance > 5.6 || !Number.isFinite(TILE_INFO[tile].hardness)) { this.mining = 0; this.pointer.mine = false; return; }
+    if (tile === Tile.Air || distance > 5.6 || !Number.isFinite(TILE_HARDNESS[tile])) { this.mining = 0; this.pointer.mine = false; return; }
     if (tx !== this.mineX || ty !== this.mineY) { this.mineX = tx; this.mineY = ty; this.mining = 0; }
-    this.mining += dt / TILE_INFO[tile].hardness * (1 + (this.progress.level - 1) * .035);
+    this.mining += dt / TILE_HARDNESS[tile] * (1 + (this.progress.level - 1) * .035);
     if (this.mineSound <= 0) { this.audio.play(tile === Tile.Crystal || tile === Tile.Diamond ? "crystal" : "mine"); this.mineSound = .15; }
     if (this.mining >= 1) {
       this.world.set(tx, ty, Tile.Air); this.network?.sendEdit(tx, ty, Tile.Air); const item = TILE_ITEM[tile]; if (item && this.mode !== "creative") this.inventory[item]++;
-      this.addXp(Math.ceil(TILE_INFO[tile].hardness * 4)); this.dust(tx + .5, ty + .5, 7); this.mining = 0; this.pointer.mine = false;
+      this.addXp(Math.ceil(TILE_HARDNESS[tile] * 4)); this.dust(tx + .5, ty + .5, 7); this.mining = 0; this.pointer.mine = false;
     }
   }
   private canPlaceAt(tx: number, ty: number): boolean {
@@ -265,7 +271,7 @@ export class GameEngine {
     if (this.progress.shards >= 5 && !this.progress.doubleJump) { this.progress.doubleJump = true; this.progress.stage = Math.max(this.progress.stage, 2); this.notify("Осколки открыли двойной прыжок"); this.audio.play("unlock"); }
   }
   private spawnEnemy(kind?: EnemyKind, x?: number, y?: number): Enemy | null {
-    if (!kind && this.enemies.filter(enemy => !enemy.dead).length >= 14) return null;
+    if (!kind) { let alive = 0; for (const enemy of this.enemies) alive += enemy.dead ? 0 : 1; if (alive >= 14) return null; }
     const side = this.random.next() > .5 ? 1 : -1, depth = this.player.y - this.world.surface(Math.floor(this.player.x)), roll = this.random.next();
     kind ??= depth > 6 && roll < .25 ? "moth" : roll < .35 ? "slime" : roll < .62 ? "beetle" : roll < .82 ? "spitter" : "moth";
     x ??= this.player.x + side * (11 + this.random.next() * 9); y ??= this.world.surface(Math.floor(x)) - .01;
@@ -370,13 +376,27 @@ export class GameEngine {
       if (this.player.invulnerable <= 0) { const dx = shot.x - this.player.x, dy = shot.y - (this.player.y - this.player.h / 2); if (Math.abs(dx) < shot.radius + this.player.w * .45 && Math.abs(dy) < shot.radius + this.player.h * .45) { this.damagePlayer(shot.damage, Math.sign(shot.vx) || 1); shot.active = false; } }
     }
   }
-  private particle(kind: Particle["kind"], x: number, y: number, vx: number, vy: number, life: number, size: number, color: number, gravity: number, drag: number): void {
-    let mote: Particle | undefined;
-    for (let n = 0; n < this.particles.length; n++) { const index = (this.particleCursor + n) % this.particles.length; if (!this.particles[index].active) { mote = this.particles[index]; this.particleCursor = (index + 1) % this.particles.length; break; } }
-    if (mote) Object.assign(mote, { active: true, kind, x, y, oldX: x, oldY: y, vx, vy, life, maxLife: life, size, color, gravity, drag });
+  private particle(kind: ParticleKind, x: number, y: number, vx: number, vy: number, life: number, size: number, color: number, gravity: number, drag: number): void {
+    const pool = this.particles, capacity = ParticlePool.capacity;
+    for (let n = 0; n < capacity; n++) {
+      const index = (this.particleCursor + n) % capacity;
+      if (pool.active[index] !== 0) continue;
+      pool.active[index] = 1; pool.kind[index] = kind === "dust" ? 0 : kind === "spark" ? 1 : kind === "leaf" ? 2 : 3;
+      pool.x[index] = pool.oldX[index] = x; pool.y[index] = pool.oldY[index] = y; pool.vx[index] = vx; pool.vy[index] = vy;
+      pool.life[index] = pool.maxLife[index] = life; pool.size[index] = size; pool.color[index] = color; pool.gravity[index] = gravity; pool.drag[index] = drag;
+      this.particleCursor = (index + 1) % capacity; break;
+    }
   }
   private updateParticles(dt: number): void {
-    for (const mote of this.particles) { if (!mote.active) continue; mote.oldX = mote.x; mote.oldY = mote.y; mote.life -= dt; if (mote.life <= 0) { mote.active = false; continue; } mote.vy += mote.gravity * dt; const drag = Math.exp(-mote.drag * dt); mote.vx *= drag; mote.vy *= drag; mote.x += mote.vx * dt; mote.y += mote.vy * dt; if (mote.kind === "leaf") mote.vx += Math.sin(this.time * 2 + mote.y) * .02; }
+    const pool = this.particles;
+    for (let i = 0; i < ParticlePool.capacity; i++) {
+      if (pool.active[i] === 0) continue;
+      pool.oldX[i] = pool.x[i]; pool.oldY[i] = pool.y[i]; pool.life[i] -= dt;
+      if (pool.life[i] <= 0) { pool.active[i] = 0; continue; }
+      pool.vy[i] += pool.gravity[i] * dt; const drag = Math.exp(-pool.drag[i] * dt);
+      pool.vx[i] *= drag; pool.vy[i] *= drag; pool.x[i] += pool.vx[i] * dt; pool.y[i] += pool.vy[i] * dt;
+      if (pool.kind[i] === 2) pool.vx[i] += Math.sin(this.time * 2 + pool.y[i]) * .02;
+    }
   }
   private ring(x: number, y: number, size: number, color: number): void { this.particle("ring", x, y, 0, 0, .45, size, color, 0, 0); }
   private dust(x: number, y: number, count: number): void { for (let i = 0; i < count; i++) this.particle("dust", x + (this.random.next() - .5) * .65, y - .05, (this.random.next() - .5) * 2.2, -.3 - this.random.next(), .5, .1, 0xb1a8ae, 1.4, 2.8); }
@@ -418,9 +438,9 @@ export class GameEngine {
   newWorld(seed: number, mode: Mode): void {
     this.network?.close(); this.network = null; this.networkSession = false; this.remoteTarget = null; this.remotePlayer = null;
     this.world.reset(seed | 0); this.random = new Random((seed | 0) ^ 0x51a3); this.mode = mode; this.player = playerState(); this.progress = progressState(mode === "creative"); this.inventory = inventoryState(mode === "creative"); this.loadout = [...DEFAULT_LOADOUT]; this.selected = 0;
-    this.enemies.length = 0; for (const shot of this.projectiles) shot.active = false; for (const mote of this.particles) mote.active = false;
+    this.enemies.length = 0; for (const shot of this.projectiles) shot.active = false; this.particles.clear();
     this.boss = null; this.mining = 0; this.hour = 7.2; this.placeAtSurface(0); this.camera.x = 0; this.camera.y = this.player.y - 2; this.started = true; this.paused = false; this.hasSave = false; this.saveClock = 0; this.spawnClock = 5;
-    this.renderer.app.ticker.maxFPS = 120; this.renderer.app.ticker.start(); try { localStorage.removeItem(SAVE_KEY); } catch { /* unavailable storage */ }
+    this.renderer.app.ticker.maxFPS = 120; this.renderer.app.ticker.start(); try { localStorage.removeItem(SAVE_KEY); } catch {}
     this.ensureChunks(); this.audio.setPaused(false); this.audio.unlock(); this.save(); this.emitHud();
   }
   teleport(): void { if (this.boss) { this.notify("Арена запечатана"); return; } this.placeAtSurface(this.progress.wind ? 12 : 0); this.camera.x = this.player.x; this.camera.y = this.player.y - 2; this.ring(this.player.x, this.player.y - 1, 2, 0xd4c9ec); }

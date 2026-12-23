@@ -33,10 +33,24 @@ export interface Projectile {
   x: number; y: number; oldX: number; oldY: number; vx: number; vy: number;
   radius: number; damage: number; life: number; gravity: number; rotation: number;
 }
-export interface Particle {
-  active: boolean; x: number; y: number; oldX: number; oldY: number; vx: number; vy: number;
-  life: number; maxLife: number; size: number; gravity: number; drag: number;
-  color: number; kind: "dust" | "spark" | "leaf" | "ring";
+export type ParticleKind = "dust" | "spark" | "leaf" | "ring";
+export class ParticlePool {
+  static readonly capacity = 300;
+  readonly active = new Uint8Array(ParticlePool.capacity);
+  readonly kind = new Uint8Array(ParticlePool.capacity);
+  readonly x = new Float32Array(ParticlePool.capacity);
+  readonly y = new Float32Array(ParticlePool.capacity);
+  readonly oldX = new Float32Array(ParticlePool.capacity);
+  readonly oldY = new Float32Array(ParticlePool.capacity);
+  readonly vx = new Float32Array(ParticlePool.capacity);
+  readonly vy = new Float32Array(ParticlePool.capacity);
+  readonly life = new Float32Array(ParticlePool.capacity);
+  readonly maxLife = new Float32Array(ParticlePool.capacity);
+  readonly size = new Float32Array(ParticlePool.capacity);
+  readonly gravity = new Float32Array(ParticlePool.capacity);
+  readonly drag = new Float32Array(ParticlePool.capacity);
+  readonly color = new Uint32Array(ParticlePool.capacity);
+  clear(): void { this.active.fill(0); }
 }
 export interface TreeData { id: number; x: number; y: number; height: number; variant: number; biome: number }
 export interface Inventory {

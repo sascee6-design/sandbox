@@ -26,18 +26,3 @@ bevy = { git = "https://github.com/bevyengine/bevy.git", tag = "v0.20.1", defaul
   "x11",
   "android-game-activity",
 ] }
-
-[profile.release]
-opt-level = 3
-lto = "fat"
-codegen-units = 1
-panic = "abort"
-strip = "symbols"
-
-[profile.wasm-release]
-inherits = "release"
-opt-level = "z"
-lto = "fat"
-codegen-units = 1
-panic = "abort"
-strip = "symbols"
