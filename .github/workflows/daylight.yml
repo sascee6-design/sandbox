@@ -167,7 +167,7 @@ jobs:
         run: >-
           set "RUSTFLAGS=-C opt-level=3 -C linker-plugin-lto -C lto=fat -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C embed-bitcode=yes -C debuginfo=0 -C target-cpu=generic -C link-arg=/OPT:REF -C link-arg=/OPT:ICF -C link-arg=/LTCG" &&
           call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" amd64_arm64 &&
-          cargo --config 'profile.release.lto="fat"' --config profile.release.incremental=false build --release --target aarch64-pc-windows-msvc
+          cargo --config profile.release.lto=fat --config profile.release.incremental=false build --release --target aarch64-pc-windows-msvc
       - shell: pwsh
         run: $strip = Get-ChildItem "$env:USERPROFILE\.rustup\toolchains" -Recurse -Filter llvm-strip.exe | Select-Object -First 1 -ExpandProperty FullName; & $strip --strip-unneeded target/aarch64-pc-windows-msvc/release/arxumbra-subsystem.exe; Copy-Item target/aarch64-pc-windows-msvc/release/arxumbra-subsystem.exe AArch64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.exe
       - uses: actions/upload-artifact@v4
@@ -187,7 +187,7 @@ jobs:
         run: >-
           set "RUSTFLAGS=-C opt-level=3 -C linker-plugin-lto -C lto=fat -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C embed-bitcode=yes -C debuginfo=0 -C target-cpu=generic -C link-arg=/OPT:REF -C link-arg=/OPT:ICF -C link-arg=/LTCG" &&
           call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" amd64 &&
-          cargo --config 'profile.release.lto="fat"' --config profile.release.incremental=false build --release --target x86_64-pc-windows-msvc
+          cargo --config profile.release.lto=fat --config profile.release.incremental=false build --release --target x86_64-pc-windows-msvc
       - shell: pwsh
         run: $strip = Get-ChildItem "$env:USERPROFILE\.rustup\toolchains" -Recurse -Filter llvm-strip.exe | Select-Object -First 1 -ExpandProperty FullName; & $strip --strip-unneeded target/x86_64-pc-windows-msvc/release/arxumbra-subsystem.exe; Copy-Item target/x86_64-pc-windows-msvc/release/arxumbra-subsystem.exe x86_64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.exe
       - uses: actions/upload-artifact@v4
