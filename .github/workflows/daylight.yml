@@ -52,7 +52,7 @@ jobs:
           export _CARGO_NDK_LINK_TARGET=--target=aarch64-linux-android24 _CARGO_NDK_LINK_CLANG=/usr/lib/llvm-22/bin/clang CC_aarch64_linux_android=/usr/lib/llvm-22/bin/clang CXX_aarch64_linux_android=/usr/lib/llvm-22/bin/clang++ AR_aarch64_linux_android=/usr/lib/llvm-22/bin/llvm-ar
           cargo --config profile.release.incremental=false build --release --target aarch64-linux-android
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          cp target/aarch64-linux-android/release/libarxumbra_subsystem.so android/app/src/main/jniLibs/arm64-v8a/libarxumbra_subsystem.so
+          cp target/aarch64-linux-android/release/deps/libarxumbra_subsystem.so android/app/src/main/jniLibs/arm64-v8a/libarxumbra_subsystem.so
       - run: /usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded android/app/src/main/jniLibs/arm64-v8a/libarxumbra_subsystem.so
       - run: gradle -p android --no-daemon --no-parallel --stacktrace clean assembleRelease
       - run: cp android/app/build/outputs/apk/release/app-release.apk AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
@@ -86,7 +86,7 @@ jobs:
           export _CARGO_NDK_LINK_TARGET=--target=x86_64-linux-android24 _CARGO_NDK_LINK_CLANG=/usr/lib/llvm-22/bin/clang CC_x86_64_linux_android=/usr/lib/llvm-22/bin/clang CXX_x86_64_linux_android=/usr/lib/llvm-22/bin/clang++ AR_x86_64_linux_android=/usr/lib/llvm-22/bin/llvm-ar
           cargo --config profile.release.incremental=false build --release --target x86_64-linux-android
           mkdir -p android/app/src/main/jniLibs/x86_64
-          cp target/x86_64-linux-android/release/libarxumbra_subsystem.so android/app/src/main/jniLibs/x86_64/libarxumbra_subsystem.so
+          cp target/x86_64-linux-android/release/deps/libarxumbra_subsystem.so android/app/src/main/jniLibs/x86_64/libarxumbra_subsystem.so
       - run: /usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded android/app/src/main/jniLibs/x86_64/libarxumbra_subsystem.so
       - run: gradle -p android --no-daemon --no-parallel --stacktrace clean assembleRelease
       - run: cp android/app/build/outputs/apk/release/app-release.apk x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
