@@ -48,7 +48,7 @@ jobs:
           ANDROID_NDK_HOME=/usr/local/lib/android/sdk/ndk/30.0.16248370
           cargo --config profile.release.incremental=false ndk -t arm64-v8a -P 24 -o android/app/src/main/jniLibs build --release --target aarch64-linux-android
       - run: /usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded android/app/src/main/jniLibs/arm64-v8a/libarxumbra_subsystem.so
-      - run: cp -a /usr/local/lib/android/sdk/platforms/android-38.0-beta2 /usr/local/lib/android/sdk/platforms/android-38 && sed -i '/^Pkg.Path=/d' /usr/local/lib/android/sdk/platforms/android-38/source.properties && printf 'Pkg.Path=platforms;android-38\n' >> /usr/local/lib/android/sdk/platforms/android-38/source.properties && gradle -p android --no-daemon --no-parallel --stacktrace clean assembleRelease
+      - run: cp -a /usr/local/lib/android/sdk/platforms/android-38.0.0-beta2 /usr/local/lib/android/sdk/platforms/android-38.0 && sed -i '/^Pkg.Path=/d' /usr/local/lib/android/sdk/platforms/android-38.0/source.properties && printf 'Pkg.Path=platforms;android-38.0\n' >> /usr/local/lib/android/sdk/platforms/android-38.0/source.properties && gradle -p android --no-daemon --no-parallel --stacktrace clean assembleRelease
       - run: cp android/app/build/outputs/apk/release/app-release.apk AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -76,7 +76,7 @@ jobs:
           ANDROID_NDK_HOME=/usr/local/lib/android/sdk/ndk/30.0.16248370
           cargo --config profile.release.incremental=false ndk -t x86_64 -P 24 -o android/app/src/main/jniLibs build --release --target x86_64-linux-android
       - run: /usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded android/app/src/main/jniLibs/x86_64/libarxumbra_subsystem.so
-      - run: cp -a /usr/local/lib/android/sdk/platforms/android-38.0-beta2 /usr/local/lib/android/sdk/platforms/android-38 && sed -i '/^Pkg.Path=/d' /usr/local/lib/android/sdk/platforms/android-38/source.properties && printf 'Pkg.Path=platforms;android-38\n' >> /usr/local/lib/android/sdk/platforms/android-38/source.properties && gradle -p android --no-daemon --no-parallel --stacktrace clean assembleRelease
+      - run: cp -a /usr/local/lib/android/sdk/platforms/android-38.0.0-beta2 /usr/local/lib/android/sdk/platforms/android-38.0 && sed -i '/^Pkg.Path=/d' /usr/local/lib/android/sdk/platforms/android-38.0/source.properties && printf 'Pkg.Path=platforms;android-38.0\n' >> /usr/local/lib/android/sdk/platforms/android-38.0/source.properties && gradle -p android --no-daemon --no-parallel --stacktrace clean assembleRelease
       - run: cp android/app/build/outputs/apk/release/app-release.apk x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
       - uses: actions/upload-artifact@v4
         with:
