@@ -73,6 +73,7 @@ jobs:
       CARGO_PROFILE_RELEASE_DEBUG: "0"
       CARGO_PROFILE_RELEASE_INCREMENTAL: "false"
       RUSTFLAGS: -C target-cpu=cortex-a76 -C target-feature=+neon,+fp-armv8,+crc,+lse -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2
+      SDKMANAGER: /usr/local/lib/android/sdk/cmdline-tools/16.0/bin/sdkmanager
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install 1.97.1 --profile minimal && rustup default 1.97.1 && rustup target add aarch64-linux-android && cargo generate-lockfile
@@ -80,8 +81,7 @@ jobs:
         with:
           workspaces: .
           shared-key: android-aarch64-cortex-a76
-      - uses: android-actions/setup-android@v3
-      - run: yes | sdkmanager --licenses >/dev/null && sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865"
+      - run: yes | $SDKMANAGER --licenses >/dev/null && $SDKMANAGER --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865"
       - run: cargo install --locked cargo-ndk
         env:
           CARGO_BUILD_TARGET: x86_64-unknown-linux-gnu
@@ -110,6 +110,7 @@ jobs:
       CARGO_PROFILE_RELEASE_DEBUG: "0"
       CARGO_PROFILE_RELEASE_INCREMENTAL: "false"
       RUSTFLAGS: -C target-cpu=x86-64-v3 -C target-feature=+avx2,+fma,+sse4.2 -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2
+      SDKMANAGER: /usr/local/lib/android/sdk/cmdline-tools/16.0/bin/sdkmanager
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install 1.97.1 --profile minimal && rustup default 1.97.1 && rustup target add x86_64-linux-android && cargo generate-lockfile
@@ -117,8 +118,7 @@ jobs:
         with:
           workspaces: .
           shared-key: android-x86-64-v3
-      - uses: android-actions/setup-android@v3
-      - run: yes | sdkmanager --licenses >/dev/null && sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865"
+      - run: yes | $SDKMANAGER --licenses >/dev/null && $SDKMANAGER --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865"
       - run: cargo install --locked cargo-ndk
         env:
           CARGO_BUILD_TARGET: x86_64-unknown-linux-gnu
