@@ -2,14 +2,14 @@ apply plugin: 'com.android.application'
 
 android {
     namespace 'com.arxumbra.daylight'
-    compileSdkPreview = 'Dev'
+    compileSdk = 38
     buildToolsVersion = '38.0.0-rc2'
     ndkVersion = '30.0.16248370'
 
     defaultConfig {
         applicationId 'com.arxumbra.daylight'
         minSdk 24
-        targetSdkPreview = 'Dev'
+        targetSdk = 38
         versionCode 1
         versionName '0.0.0.0.0.0-s0'
         ndk {
