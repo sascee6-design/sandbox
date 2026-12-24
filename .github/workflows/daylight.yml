@@ -148,7 +148,7 @@ jobs:
 
   j5:
     name: AArch64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
