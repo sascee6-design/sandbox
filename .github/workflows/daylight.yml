@@ -107,7 +107,7 @@ jobs:
           tar -xJf "$HOME/llvm.tar.xz" -C "$HOME/llvm" --strip-components=1
           echo "$HOME/llvm/bin" >> "$GITHUB_PATH"
       - run: |
-          mkdir -p /tmp/muslstub && printf '!<arch>\n' > /tmp/muslstub/libdl.a && printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub "$@"\n' > /tmp/muslstub/ld.lld && chmod +x /tmp/muslstub/ld.lld
+          mkdir -p /tmp/muslstub && printf '!<arch>\n' > /tmp/muslstub/libdl.a && printf '!<arch>\n' > /tmp/muslstub/libgcc_s.a && printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub "$@"\n' > /tmp/muslstub/ld.lld && chmod +x /tmp/muslstub/ld.lld
           export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C target-feature=-crt-static -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2 -C link-arg=-L/usr/lib/aarch64-linux-musl'
           set -o pipefail
           cargo --config profile.release.incremental=false build --release --bin arxumbra-subsystem --target aarch64-unknown-linux-musl 2>&1 | tee /tmp/build.log || { { grep -m1 -A30 '^error' /tmp/build.log || tail -30 /tmp/build.log; } | head -40 | sed 's/^/::error::/'; exit 1; }
@@ -132,7 +132,7 @@ jobs:
           tar -xJf "$HOME/llvm.tar.xz" -C "$HOME/llvm" --strip-components=1
           echo "$HOME/llvm/bin" >> "$GITHUB_PATH"
       - run: |
-          mkdir -p /tmp/muslstub && printf '!<arch>\n' > /tmp/muslstub/libdl.a && printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub "$@"\n' > /tmp/muslstub/ld.lld && chmod +x /tmp/muslstub/ld.lld
+          mkdir -p /tmp/muslstub && printf '!<arch>\n' > /tmp/muslstub/libdl.a && printf '!<arch>\n' > /tmp/muslstub/libgcc_s.a && printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub "$@"\n' > /tmp/muslstub/ld.lld && chmod +x /tmp/muslstub/ld.lld
           export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C target-feature=-crt-static -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2 -C link-arg=-L/usr/lib/x86_64-linux-musl'
           set -o pipefail
           cargo --config profile.release.incremental=false build --release --bin arxumbra-subsystem --target x86_64-unknown-linux-musl 2>&1 | tee /tmp/build.log || { { grep -m1 -A30 '^error' /tmp/build.log || tail -30 /tmp/build.log; } | head -40 | sed 's/^/::error::/'; exit 1; }
