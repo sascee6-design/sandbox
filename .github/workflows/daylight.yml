@@ -25,7 +25,7 @@ jobs:
           echo "$HOME/llvm/bin" >> "$GITHUB_PATH"
       - run: |
           set -o pipefail
-          export RUSTFLAGS='--cfg getrandom_backend="wasm_js" -C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C linker=wasm-ld -C link-arg=--gc-sections -C target-feature=+simd128,+bulk-memory,+mutable-globals,+nontrapping-fptoint,+sign-ext'
+          export RUSTFLAGS='--cfg getrandom_backend="wasm_js" -C opt-level=3 -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C linker=wasm-ld -C link-arg=--gc-sections -C target-feature=+simd128,+bulk-memory,+mutable-globals,+nontrapping-fptoint,+sign-ext'
           cargo --config profile.release.incremental=false build --release --lib --target wasm32-unknown-unknown 2>&1 | tee /tmp/build.log || { { grep -m1 -A30 '^error' /tmp/build.log || tail -30 /tmp/build.log; } | head -40 | sed 's/^/::error::/'; exit 1; }
       - run: wasm-opt -O4 --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --strip-debug --strip-producers --vacuum --dce target/wasm32-unknown-unknown/release/arxumbra_subsystem.wasm --output Web-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.wasm
       - uses: actions/upload-artifact@v7
