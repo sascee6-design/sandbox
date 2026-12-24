@@ -61,7 +61,12 @@ export class GameEngine {
   static async create(canvas: HTMLCanvasElement, onHud: (hud: Hud) => void): Promise<GameEngine> { return new GameEngine(canvas, await PixiRenderer.create(canvas), onHud); }
   private static randomSeed(): number { const data = new Uint32Array(1); crypto.getRandomValues(data); return data[0] & 0x7fffffff; }
   private readSave(): SaveData | null {
-    try { const raw = localStorage.getItem(SAVE_KEY); if (!raw) return null; const save = JSON.parse(raw) as SaveData; if (save.version !== 3 || !Number.isFinite(save.seed) || !save.player || !save.progress) return null; this.hasSave = true; return save; } catch { return null; }
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const save = JSON.parse(raw) as SaveData;
+    if (save.version !== 3) return null;
+    this.hasSave = true;
+    return save;
   }
   private applySave(save: SaveData): void {
     this.mode = save.mode === "creative" ? "creative" : "journey"; this.progress = { ...progressState(this.mode === "creative"), ...save.progress };
@@ -75,7 +80,7 @@ export class GameEngine {
   private save(): void {
     if (!this.started || this.player.dead || this.networkSession) return;
     const data: SaveData = { version: 3, seed: this.world.seed, mode: this.mode, hour: this.hour, player: { x: this.player.x, y: this.player.y, hp: this.player.hp, hunger: this.player.hunger }, inventory: { ...this.inventory }, progress: { ...this.progress }, selected: this.selected, loadout: [...this.loadout], edits: this.world.serializeEdits(), removedTrees: [...this.world.removedTrees] };
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); this.hasSave = true; } catch {}
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data)); this.hasSave = true;
   }
   private placeAtSurface(x: number): void { this.player.x = x; this.player.y = this.world.surface(Math.floor(x)) - .0001; this.player.vx = this.player.vy = 0; this.player.grounded = true; this.syncOld(); }
   private syncOld(): void { this.player.oldX = this.player.x; this.player.oldY = this.player.y; }
@@ -440,7 +445,7 @@ export class GameEngine {
     this.world.reset(seed | 0); this.random = new Random((seed | 0) ^ 0x51a3); this.mode = mode; this.player = playerState(); this.progress = progressState(mode === "creative"); this.inventory = inventoryState(mode === "creative"); this.loadout = [...DEFAULT_LOADOUT]; this.selected = 0;
     this.enemies.length = 0; for (const shot of this.projectiles) shot.active = false; this.particles.clear();
     this.boss = null; this.mining = 0; this.hour = 7.2; this.placeAtSurface(0); this.camera.x = 0; this.camera.y = this.player.y - 2; this.started = true; this.paused = false; this.hasSave = false; this.saveClock = 0; this.spawnClock = 5;
-    this.renderer.app.ticker.maxFPS = 120; this.renderer.app.ticker.start(); try { localStorage.removeItem(SAVE_KEY); } catch {}
+    this.renderer.app.ticker.maxFPS = 120; this.renderer.app.ticker.start(); localStorage.removeItem(SAVE_KEY);
     this.ensureChunks(); this.audio.setPaused(false); this.audio.unlock(); this.save(); this.emitHud();
   }
   teleport(): void { if (this.boss) { this.notify("Арена запечатана"); return; } this.placeAtSurface(this.progress.wind ? 12 : 0); this.camera.x = this.player.x; this.camera.y = this.player.y - 2; this.ring(this.player.x, this.player.y - 1, 2, 0xd4c9ec); }

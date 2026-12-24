@@ -1,7 +1,6 @@
 import path from "path";
 import type { IncomingMessage, ServerResponse } from "http";
 import { fileURLToPath } from "url";
-import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { viteSingleFile } from "vite-plugin-singlefile";
@@ -17,18 +16,16 @@ function healthHandler(_request: IncomingMessage, response: ServerResponse): voi
 }
 
 export default defineConfig({
-  esbuild: { drop: ["console", "debugger"], legalComments: "none" },
   build: {
     target: "es2022",
-    minify: "esbuild",
-    cssMinify: "esbuild",
+    minify: "terser",
+    terserOptions: { compress: { drop_console: true, drop_debugger: true, pure_funcs: ["globalThis.console.log"] } },
     sourcemap: false,
     reportCompressedSize: false,
     chunkSizeWarningLimit: 1200,
   },
   plugins: [
     react(),
-    tailwindcss(),
     viteSingleFile(),
     {
       name: "tenebra-preview-health",

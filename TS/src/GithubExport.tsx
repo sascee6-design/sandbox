@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import appSource from "./App.tsx?raw";
+import mainSource from "./main.tsx?raw";
 import multiplayerSource from "./Multiplayer.tsx?raw";
 import githubSource from "./GithubExport.tsx?raw";
 import engineSource from "./game/engine.ts?raw";
@@ -13,7 +14,7 @@ import networkSource from "./game/network.ts?raw";
 import cssSource from "./index.css?raw";
 
 const SOURCES: Record<string, string> = {
-  "TS/src/App.tsx": appSource, "TS/src/Multiplayer.tsx": multiplayerSource, "TS/src/GithubExport.tsx": githubSource,
+  "TS/src/App.tsx": appSource, "TS/src/main.tsx": mainSource, "TS/src/Multiplayer.tsx": multiplayerSource, "TS/src/GithubExport.tsx": githubSource,
   "TS/src/game/engine.ts": engineSource, "TS/src/game/renderer.ts": rendererSource, "TS/src/game/textures.ts": texturesSource,
   "TS/src/game/character.ts": characterSource, "TS/src/game/world.ts": worldSource, "TS/src/game/types.ts": typesSource,
   "TS/src/game/audio.ts": audioSource, "TS/src/game/network.ts": networkSource, "TS/src/index.css": cssSource,

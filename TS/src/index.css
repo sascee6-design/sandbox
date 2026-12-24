@@ -1,11 +1,17 @@
-@import "tailwindcss";
+*, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid; }
+h1, h2, h3, h4, h5, h6 { font-size: inherit; font-weight: inherit; }
+p, figure, blockquote, dl, dd { margin: 0; }
+ul, ol { margin: 0; padding: 0; list-style: none; }
+a { color: inherit; text-decoration: inherit; }
+button { background: none; color: inherit; font: inherit; cursor: pointer; }
+button:disabled { cursor: default; }
+img, svg, video, canvas { display: block; vertical-align: middle; }
+img, video { max-width: 100%; height: auto; }
 
 :root { font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #eeeaf1; background: #111522; font-synthesis: none; }
-* { box-sizing: border-box; }
 html, body, #root { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 body { overscroll-behavior: none; }
 button, input, textarea, select { font: inherit; }
-button { color: inherit; }
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid #d2c0e6; outline-offset: 3px; }
 .game-shell { position: relative; width: 100%; height: 100%; min-height: 400px; overflow: hidden; isolation: isolate; }
 .game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: 0; cursor: crosshair; }

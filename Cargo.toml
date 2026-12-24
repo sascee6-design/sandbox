@@ -2,7 +2,6 @@
 name = "arxumbra-subsystem"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.100.1"
 publish = false
 
 [lib]
@@ -15,14 +14,22 @@ name = "arxumbra-subsystem"
 path = "src/main.rs"
 
 [dependencies]
-bevy = { version = "0.20.1", default-features = false, features = [
+bevy = { git = "https://github.com/bevyengine/bevy", rev = "7d20007887b5be63e53d3944d73cdf4a66f42a30", default-features = false, features = [
   "std",
   "bevy_asset",
   "bevy_window",
   "bevy_winit",
   "bevy_render",
   "bevy_core_pipeline",
+  "bevy_camera",
+  "bevy_color",
   "webgl2",
   "x11",
   "android-native-activity",
 ] }
+blake3 = { git = "https://github.com/blake3-team/blake3", rev = "5598db50296ffeb363f7fe37e81c99fa5eb35121", default-features = false, features = [
+  "pure",
+] }
+
+[patch.crates-io]
+blake3 = { git = "https://github.com/blake3-team/blake3", rev = "5598db50296ffeb363f7fe37e81c99fa5eb35121" }

@@ -4,7 +4,7 @@
   "scripts": {
     "dev": "npm --prefix TS run dev",
     "build": "npm --prefix TS run build",
-    "preview": "npm run preview --workspace TS",
+    "preview": "npm --prefix TS run preview",
     "start": "node TS/preview-server.mjs",
     "typecheck": "npm --prefix TS run typecheck",
     "prebuild": "npm --prefix TS ci --no-audit --no-fund"

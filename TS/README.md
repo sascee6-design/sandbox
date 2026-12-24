@@ -12,7 +12,7 @@ npm --prefix TS run build
 npm --prefix TS start
 ```
 
-The root Rust/Bevy subsystem is built with `cargo run --release`.
+The root Rust/Bevy subsystem is built with `cargo +nightly run --release`.
 
 ## Controls
 

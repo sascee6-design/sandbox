@@ -1,27 +1,27 @@
 export type SoundName = "jump" | "airJump" | "land" | "step" | "dash" | "slash" | "hit" | "hurt" | "mine" | "crystal" | "unlock" | "boss" | "death";
 export class AudioEngine {
   enabled = true;
-  private context: AudioContext | null = null;
-  private master: GainNode | null = null;
+  private readonly context = new AudioContext();
+  private readonly master: GainNode;
   private musicClock = 0;
   private musicStep = 0;
+  constructor() {
+    this.master = this.context.createGain();
+    this.master.gain.value = .18;
+    this.master.connect(this.context.destination);
+  }
   unlock(): void {
-    if (!this.enabled) return;
-    if (!this.context) {
-      this.context = new AudioContext(); this.master = this.context.createGain();
-      this.master.gain.value = .18; this.master.connect(this.context.destination);
-    }
-    if (this.context.state === "suspended") void this.context.resume();
+    if (this.enabled && this.context.state === "suspended") void this.context.resume();
   }
   toggle(): void {
     this.enabled = !this.enabled; if (this.enabled) this.unlock();
-    if (this.context && this.master) this.master.gain.setTargetAtTime(this.enabled ? .18 : 0, this.context.currentTime, .03);
+    this.master.gain.setTargetAtTime(this.enabled ? .18 : 0, this.context.currentTime, .03);
   }
   setPaused(paused: boolean): void {
-    if (this.context && this.master) this.master.gain.setTargetAtTime(paused || !this.enabled ? 0 : .18, this.context.currentTime, .025);
+    this.master.gain.setTargetAtTime(paused || !this.enabled ? 0 : .18, this.context.currentTime, .025);
   }
   private tone(frequency: number, duration: number, volume: number, type: OscillatorType = "sine", slide = 1): void {
-    if (!this.enabled || !this.context || !this.master) return;
+    if (!this.enabled) return;
     const now = this.context.currentTime, oscillator = this.context.createOscillator(), gain = this.context.createGain();
     oscillator.type = type; oscillator.frequency.setValueAtTime(frequency, now);
     oscillator.frequency.exponentialRampToValueAtTime(Math.max(35, frequency * slide), now + duration);
@@ -45,7 +45,7 @@ export class AudioEngine {
     else if (name === "death") this.tone(210, 1.1, .1, "sine", .25);
   }
   update(dt: number, active: boolean, hour: number): void {
-    if (!active || !this.enabled || !this.context) return;
+    if (!active || !this.enabled) return;
     this.musicClock -= dt; if (this.musicClock > 0) return;
     const day = [220, 277.18, 329.63, 415.3, 329.63, 277.18, 246.94, 329.63];
     const night = [196, 233.08, 293.66, 349.23, 293.66, 261.63, 233.08, 220];

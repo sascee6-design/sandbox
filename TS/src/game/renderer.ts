@@ -1,6 +1,6 @@
 import { Application, CanvasSource, Container, Graphics, Sprite, Texture } from "pixi.js";
 import { CharacterRig } from "./character";
-import { paintTile, TextureLibrary, uploadTileAtlas } from "./textures";
+import { paintTile, TextureLibrary } from "./textures";
 import { CHUNK, TILE, Tile } from "./types";
 import type { Enemy, ParticlePool, Player, Progress, Projectile, TreeData } from "./types";
 import { biomeAt, chunkKey, clamp, hash, lerp, mod, STRUCTURES, World } from "./world";
@@ -56,12 +56,12 @@ export class PixiRenderer {
   private bakeChunk(view: ChunkView, world: World, cx: number, cy: number): void {
     const resolution = 48 / TILE, ctx = view.source.context2D;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, view.source.pixelWidth, view.source.pixelHeight); ctx.setTransform(resolution, 0, 0, resolution, 0, 0);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
     const chunk = world.getChunk(cx, cy);
     for (let y = 0; y < CHUNK; y++) for (let x = 0; x < CHUNK; x++) {
       const tile = chunk.tiles[y * CHUNK + x] as Tile;
       if (tile !== Tile.Air) paintTile(ctx, tile, x * TILE, y * TILE, TILE, Math.floor(hash(cx * CHUNK + x, cy * CHUNK + y, 92) * 4), biomeAt(cx * CHUNK + x));
     }
-    uploadTileAtlas(view.source, biomeAt(cx * CHUNK));
     view.source.update(); view.source.updateMipmaps(); view.revision = chunk.revision;
   }
   private syncChunks(model: RenderModel, minCX: number, maxCX: number, minCY: number, maxCY: number): void {
