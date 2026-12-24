@@ -29,12 +29,6 @@ impl Daylight {
 #[derive(Component)]
 struct Menu;
 
-#[cfg(all(target_os = "linux", target_env = "musl"))]
-#[no_mangle]
-pub extern "C" fn abort() -> ! {
-    std::process::exit(134)
-}
-
 #[inline(always)]
 fn keyboard_state(keys: &ButtonInput<KeyCode>, out: &mut Daylight) {
     unsafe {
