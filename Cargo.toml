@@ -21,6 +21,7 @@ bevy = { git = "https://github.com/bevyengine/bevy", rev = "d2fc31555b83946e6414
   "bevy_winit",
   "bevy_render",
   "bevy_core_pipeline",
+  "bevy_ui",
   "bevy_camera",
   "bevy_color",
   "webgl2",
