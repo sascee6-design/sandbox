@@ -147,13 +147,11 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add aarch64-apple-darwin && rustup component add llvm-tools-preview && cargo generate-lockfile
+      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add aarch64-apple-darwin && cargo generate-lockfile
       - run: |
           export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C linker=clang -C link-arg=-Wl,-dead_strip -C link-arg=-Wl,-O2'
           cargo --config profile.release.incremental=false build --release --target aarch64-apple-darwin
-      - run: |
-          host=$(rustc -vV | sed -n 's/^host: //p')
-          "$(rustc --print sysroot)/lib/rustlib/$host/bin/llvm-strip" --strip-unneeded target/aarch64-apple-darwin/release/arxumbra-subsystem && cp target/aarch64-apple-darwin/release/arxumbra-subsystem AArch64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
+      - run: cp target/aarch64-apple-darwin/release/arxumbra-subsystem AArch64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
       - uses: actions/upload-artifact@v7
         with:
           name: AArch64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -166,13 +164,11 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add x86_64-apple-darwin && rustup component add llvm-tools-preview && cargo generate-lockfile
+      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add x86_64-apple-darwin && cargo generate-lockfile
       - run: |
           export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C linker=clang -C link-arg=-Wl,-dead_strip -C link-arg=-Wl,-O2'
           cargo --config profile.release.incremental=false build --release --target x86_64-apple-darwin
-      - run: |
-          host=$(rustc -vV | sed -n 's/^host: //p')
-          "$(rustc --print sysroot)/lib/rustlib/$host/bin/llvm-strip" --strip-unneeded target/x86_64-apple-darwin/release/arxumbra-subsystem && cp target/x86_64-apple-darwin/release/arxumbra-subsystem x86_64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
+      - run: cp target/x86_64-apple-darwin/release/arxumbra-subsystem x86_64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
       - uses: actions/upload-artifact@v7
         with:
           name: x86_64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
