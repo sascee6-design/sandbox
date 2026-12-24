@@ -1,28 +1,45 @@
-use bevy::{prelude::*, window::PresentMode};
+#![feature(portable_simd)]
+
+use bevy::prelude::*;
+use bevy::window::PresentMode;
+use std::simd::f32x4;
+
+const CHANNELS: usize = 4;
+const AXES: usize = 4;
 
 #[derive(Resource)]
 #[repr(C, align(64))]
 struct Daylight {
-    rgba: [f32; 4],
+    rgba: [f32; CHANNELS],
+    keys: [u8; AXES],
 }
 
 impl Daylight {
+    #[inline(always)]
     const fn new() -> Self {
-        Self { rgba: [0.012, 0.016, 0.029, 1.0] }
+        Self {
+            rgba: [0.012, 0.016, 0.029, 1.0],
+            keys: [0; AXES],
+        }
     }
 }
 
 #[inline(always)]
 fn keyboard_state(keys: &ButtonInput<KeyCode>, out: &mut Daylight) {
-    let left = keys.pressed(KeyCode::KeyA) || keys.pressed(KeyCode::ArrowLeft);
-    let right = keys.pressed(KeyCode::KeyD) || keys.pressed(KeyCode::ArrowRight);
-    let up = keys.pressed(KeyCode::KeyW) || keys.pressed(KeyCode::ArrowUp);
-    let down = keys.pressed(KeyCode::KeyS) || keys.pressed(KeyCode::ArrowDown);
-    let x = f32::from(right as u8) - f32::from(left as u8);
-    let y = f32::from(up as u8) - f32::from(down as u8);
-    out.rgba[0] = 0.012 + x.abs() * 0.055;
-    out.rgba[1] = 0.016 + y.abs() * 0.07;
-    out.rgba[2] = 0.029 + (x.abs() + y.abs()).min(1.0) * 0.08;
+    unsafe {
+        let state = out.keys.as_mut_ptr();
+        *state = (keys.pressed(KeyCode::KeyA) | keys.pressed(KeyCode::ArrowLeft)) as u8;
+        *state.add(1) = (keys.pressed(KeyCode::KeyD) | keys.pressed(KeyCode::ArrowRight)) as u8;
+        *state.add(2) = (keys.pressed(KeyCode::KeyW) | keys.pressed(KeyCode::ArrowUp)) as u8;
+        *state.add(3) = (keys.pressed(KeyCode::KeyS) | keys.pressed(KeyCode::ArrowDown)) as u8;
+        let x = (*state.add(1) as f32) - (*state as f32);
+        let y = (*state.add(2) as f32) - (*state.add(3) as f32);
+        let ax = x.abs();
+        let ay = y.abs();
+        let base = f32x4::from_array([0.012, 0.016, 0.029, 1.0]);
+        let gain = f32x4::from_array([ax * 0.055, ay * 0.07, (ax + ay).min(1.0) * 0.08, 0.0]);
+        out.rgba = (base + gain).to_array();
+    }
 }
 
 #[inline(always)]
@@ -39,8 +56,9 @@ fn frame(
 ) {
     keyboard_state(&keys, &mut daylight);
     let pulse = (time.elapsed_secs() * 0.35).sin() * 0.004;
-    let rgba = daylight.rgba;
-    clear.0 = Color::srgba(rgba[0] + pulse, rgba[1] + pulse, rgba[2] + pulse, rgba[3]);
+    let v = f32x4::from_array(daylight.rgba) + f32x4::from_array([pulse, pulse, pulse, 0.0]);
+    let [r, g, b, a] = v.to_array();
+    clear.0 = Color::srgba(r, g, b, a);
 }
 
 #[bevy_main]

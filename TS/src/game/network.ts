@@ -6,8 +6,18 @@ export interface RemotePose {
 }
 type Packet = { t: "f"; p: RemotePose; h: number } | { t: "e"; v: [number, number, Tile] } | { t: "r"; id: number };
 type Description = { sdp: RTCSessionDescription | null; seed?: number };
-const encode = (value: Description) => btoa(unescape(encodeURIComponent(JSON.stringify(value))));
-const decode = (code: string): Description => JSON.parse(decodeURIComponent(escape(atob(code.trim())))) as Description;
+const encode = (value: Description): string => {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
+  let binary = "";
+  for (let index = 0; index < bytes.length; index++) binary += String.fromCharCode(bytes[index]);
+  return btoa(binary);
+};
+const decode = (code: string): Description => {
+  const binary = atob(code.trim());
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  return JSON.parse(new TextDecoder().decode(bytes)) as Description;
+};
 
 export class NetworkSession {
   host = false; connected = false;
@@ -34,12 +44,10 @@ export class NetworkSession {
     channel.onclose = () => { this.connected = false; this.onStatus("Peer disconnected"); };
     channel.onerror = () => this.onStatus("Data channel error");
     channel.onmessage = event => {
-      try {
-        const packet = JSON.parse(String(event.data)) as Packet;
-        if (packet.t === "f") this.onFrame?.(packet.p, packet.h);
-        else if (packet.t === "e") this.onEdit?.(packet.v);
-        else this.onTree?.(packet.id);
-      } catch { this.onStatus("Invalid network packet ignored"); }
+      const packet = JSON.parse(String(event.data)) as Packet;
+      if (packet.t === "f") this.onFrame?.(packet.p, packet.h);
+      else if (packet.t === "e") this.onEdit?.(packet.v);
+      else this.onTree?.(packet.id);
     };
   }
   private async gathered(pc: RTCPeerConnection): Promise<void> {

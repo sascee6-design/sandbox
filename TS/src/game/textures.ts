@@ -6,14 +6,14 @@ import { hash } from "./world";
 const TAU = Math.PI * 2;
 type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
 function makeTexture(w: number, h: number, scale: number, draw: Draw): Texture {
-  const density = scale * 1.5;
+  const density = scale * 2;
   const canvas = document.createElement("canvas");
   canvas.width = Math.ceil(w * density); canvas.height = Math.ceil(h * density);
   const ctx = canvas.getContext("2d", { alpha: true })!;
   ctx.scale(density, density); ctx.lineJoin = "round"; ctx.lineCap = "round";
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
   draw(ctx, w, h);
-  const source = new CanvasSource({ resource: canvas, width: w, height: h, resolution: density, format: "rgba8unorm-srgb", alphaMode: "premultiply-alpha-on-upload", scaleMode: "linear", mipmapFilter: "linear", maxAnisotropy: 8, autoGenerateMipmaps: true, autoGarbageCollect: false });
+  const source = new CanvasSource({ resource: canvas, width: w, height: h, resolution: density, format: "rgba8unorm-srgb", alphaMode: "premultiply-alpha-on-upload", scaleMode: "linear", mipmapFilter: "linear", maxAnisotropy: 16, autoGenerateMipmaps: true, autoGarbageCollect: false });
   return new Texture({ source, label: `procedural-${w}x${h}` });
 }
 function gradient(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, stops: [number, string][]): CanvasGradient {
@@ -88,11 +88,8 @@ function rasterTile(ctx: CanvasRenderingContext2D, tile: Tile, px: number, py: n
   ctx.restore();
 }
 
-const TILE_SAMPLE = 96;
-const ATLAS_ROW = TILE_SAMPLE * 16;
-const ATLAS_WIDTH = TILE_SAMPLE * 4;
+const TILE_SAMPLE = 128;
 const tileAtlases = new Map<number, HTMLCanvasElement>();
-const tileSources = new Map<number, CanvasSource>();
 
 function buildTileAtlas(biome: number): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
@@ -100,7 +97,7 @@ function buildTileAtlas(biome: number): HTMLCanvasElement {
   const ctx = canvas.getContext("2d", { alpha: true })!;
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
   for (let tile = 1; tile < 16; tile++) for (let variant = 0; variant < 4; variant++) {
-    ctx.save(); ctx.translate(variant * TILE_SAMPLE, tile * TILE_SAMPLE); ctx.scale(2, 2);
+    ctx.save(); ctx.translate(variant * TILE_SAMPLE, tile * TILE_SAMPLE); ctx.scale(TILE_SAMPLE / 48, TILE_SAMPLE / 48);
     rasterTile(ctx, tile as Tile, 0, 0, 48, variant, biome); ctx.restore();
   }
   return canvas;
@@ -111,23 +108,6 @@ export function paintTile(ctx: CanvasRenderingContext2D, tile: Tile, px: number,
   let atlas = tileAtlases.get(biome);
   if (atlas === undefined) { atlas = buildTileAtlas(biome); tileAtlases.set(biome, atlas); }
   ctx.drawImage(atlas, (variant & 3) * TILE_SAMPLE, tile * TILE_SAMPLE, TILE_SAMPLE, TILE_SAMPLE, px, py, size, size);
-}
-
-export function uploadTileAtlas(source: CanvasSource, biome: number): void {
-  let atlas = tileAtlases.get(biome);
-  if (atlas === undefined) { atlas = buildTileAtlas(biome); tileAtlases.set(biome, atlas); }
-  let current = tileSources.get(biome);
-  if (current === undefined) {
-    current = new CanvasSource({ resource: atlas, width: ATLAS_WIDTH, height: ATLAS_ROW, resolution: 1, format: "rgba8unorm-srgb", alphaMode: "premultiply-alpha-on-upload", scaleMode: "linear", mipmapFilter: "linear", maxAnisotropy: 8, autoGenerateMipmaps: true, autoGarbageCollect: false });
-    tileSources.set(biome, current);
-  }
-  const context = source.context2D;
-  context.setTransform(1, 0, 0, 1, 0, 0);
-  context.globalAlpha = 1;
-  context.globalCompositeOperation = "copy";
-  context.imageSmoothingEnabled = false;
-  context.drawImage(atlas, 0, 0);
-  context.globalCompositeOperation = "source-over";
 }
 
 export interface CharacterTextures { hairBack: Texture; strand: Texture; ear: Texture; head: Texture; blink: Texture; torso: Texture; arm: Texture; thigh: Texture; boot: Texture; sword: Texture; shadow: Texture }
