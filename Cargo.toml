@@ -26,11 +26,13 @@ bevy = { git = "https://github.com/bevyengine/bevy", rev = "d2fc31555b83946e6414
   "bevy_color",
   "webgl2",
   "x11",
+  "wayland",
   "android-native-activity",
 ] }
 blake3 = { git = "https://github.com/blake3-team/blake3", rev = "5598db50296ffeb363f7fe37e81c99fa5eb35121", default-features = false, features = [
   "pure",
 ] }
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
 
 [patch.crates-io]
 blake3 = { git = "https://github.com/blake3-team/blake3", rev = "5598db50296ffeb363f7fe37e81c99fa5eb35121" }

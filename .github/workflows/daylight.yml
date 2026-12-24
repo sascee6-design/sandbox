@@ -100,7 +100,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add aarch64-unknown-linux-musl && cargo generate-lockfile
-      - run: sudo apt-get update && sudo apt-get install --yes libx11-dev libxi-dev libxrandr-dev libxcursor-dev libxkbcommon-dev
+      - run: sudo dpkg --add-architecture arm64 && sudo apt-get update && sudo apt-get install --yes libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libvulkan-dev mesa-common-dev musl-dev:arm64
       - run: |
           curl -fL --retry 5 --retry-delay 2 -o "$HOME/llvm.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/LLVM-23.1.8-Linux-X64.tar.xz
           mkdir -p "$HOME/llvm"
@@ -108,7 +108,7 @@ jobs:
           echo "$HOME/llvm/bin" >> "$GITHUB_PATH"
       - run: |
           mkdir -p /tmp/muslstub && printf '!<arch>\n' > /tmp/muslstub/libdl.a && printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub "$@"\n' > /tmp/muslstub/ld.lld && chmod +x /tmp/muslstub/ld.lld
-          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2'
+          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C target-feature=-crt-static -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2 -C link-arg=-L/usr/lib/aarch64-linux-musl'
           cargo --config profile.release.incremental=false build --release --bin arxumbra-subsystem --target aarch64-unknown-linux-musl
       - run: llvm-strip --strip-unneeded target/aarch64-unknown-linux-musl/release/arxumbra-subsystem && cp target/aarch64-unknown-linux-musl/release/arxumbra-subsystem AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
       - uses: actions/upload-artifact@v7
@@ -124,7 +124,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add x86_64-unknown-linux-musl && cargo generate-lockfile
-      - run: sudo apt-get update && sudo apt-get install --yes libx11-dev libxi-dev libxrandr-dev libxcursor-dev libxkbcommon-dev
+      - run: sudo apt-get update && sudo apt-get install --yes libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libvulkan-dev mesa-common-dev musl-dev
       - run: |
           curl -fL --retry 5 --retry-delay 2 -o "$HOME/llvm.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/LLVM-23.1.8-Linux-X64.tar.xz
           mkdir -p "$HOME/llvm"
@@ -132,7 +132,7 @@ jobs:
           echo "$HOME/llvm/bin" >> "$GITHUB_PATH"
       - run: |
           mkdir -p /tmp/muslstub && printf '!<arch>\n' > /tmp/muslstub/libdl.a && printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub "$@"\n' > /tmp/muslstub/ld.lld && chmod +x /tmp/muslstub/ld.lld
-          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2'
+          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C target-feature=-crt-static -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2 -C link-arg=-L/usr/lib/x86_64-linux-musl'
           cargo --config profile.release.incremental=false build --release --bin arxumbra-subsystem --target x86_64-unknown-linux-musl
       - run: llvm-strip --strip-unneeded target/x86_64-unknown-linux-musl/release/arxumbra-subsystem && cp target/x86_64-unknown-linux-musl/release/arxumbra-subsystem x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
       - uses: actions/upload-artifact@v7
