@@ -36,8 +36,8 @@ fn keyboard_state(keys: &ButtonInput<KeyCode>, out: &mut Daylight) {
         let y = (*state.add(2) as f32) - (*state.add(3) as f32);
         let ax = x.abs();
         let ay = y.abs();
-        let base = f32x4::new(0.012, 0.016, 0.029, 1.0);
-        let gain = f32x4::new(ax * 0.055, ay * 0.07, (ax + ay).min(1.0) * 0.08, 0.0);
+        let base = f32x4::from_array([0.012, 0.016, 0.029, 1.0]);
+        let gain = f32x4::from_array([ax * 0.055, ay * 0.07, (ax + ay).min(1.0) * 0.08, 0.0]);
         out.rgba = (base + gain).to_array();
     }
 }
@@ -56,7 +56,7 @@ fn frame(
 ) {
     keyboard_state(&keys, &mut daylight);
     let pulse = (time.elapsed_secs() * 0.35).sin() * 0.004;
-    let v = f32x4::from_array(daylight.rgba) + f32x4::new(pulse, pulse, pulse, 0.0);
+    let v = f32x4::from_array(daylight.rgba) + f32x4::from_array([pulse, pulse, pulse, 0.0]);
     let [r, g, b, a] = v.to_array();
     clear.0 = Color::srgba(r, g, b, a);
 }
