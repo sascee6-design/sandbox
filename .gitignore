@@ -1,9 +1,0 @@
-node_modules/
-TS/node_modules/
-dist/
-TS/dist/
-target/
-.env
-.env.*
-.DS_Store
-*.local

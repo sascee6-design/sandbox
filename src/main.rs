@@ -6,6 +6,8 @@ use std::simd::f32x4;
 
 const CHANNELS: usize = 4;
 const AXES: usize = 4;
+const MENU_WIDTH: f32 = 33.3;
+const MENU_HEIGHT: f32 = 100.0;
 
 #[derive(Resource)]
 #[repr(C, align(64))]
@@ -23,6 +25,9 @@ impl Daylight {
         }
     }
 }
+
+#[derive(Component)]
+struct Menu;
 
 #[inline(always)]
 fn keyboard_state(keys: &ButtonInput<KeyCode>, out: &mut Daylight) {
@@ -43,8 +48,20 @@ fn keyboard_state(keys: &ButtonInput<KeyCode>, out: &mut Daylight) {
 }
 
 #[inline(always)]
-fn spawn_camera(mut commands: Commands) {
+fn spawn(mut commands: Commands) {
     commands.spawn(Camera2d);
+    commands.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(0.0),
+            top: Val::Px(0.0),
+            width: Val::Percent(MENU_WIDTH),
+            height: Val::Percent(MENU_HEIGHT),
+            ..Default::default()
+        },
+        BackgroundColor(Color::srgba(0.012, 0.016, 0.029, 1.0)),
+        Menu,
+    ));
 }
 
 #[inline(always)]
@@ -52,13 +69,16 @@ fn frame(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     mut daylight: ResMut<Daylight>,
-    mut clear: ResMut<ClearColor>,
+    mut panels: Query<&mut BackgroundColor, With<Menu>>,
 ) {
     keyboard_state(&keys, &mut daylight);
     let pulse = (time.elapsed_secs() * 0.35).sin() * 0.004;
     let v = f32x4::from_array(daylight.rgba) + f32x4::from_array([pulse, pulse, pulse, 0.0]);
     let [r, g, b, a] = v.to_array();
-    clear.0 = Color::srgba(r, g, b, a);
+    let color = Color::srgba(r, g, b, a);
+    for mut background in &mut panels {
+        background.0 = color;
+    }
 }
 
 #[bevy_main]
@@ -75,7 +95,7 @@ pub fn main() {
             primary_window: Some(window),
             ..Default::default()
         }))
-        .add_systems(Startup, spawn_camera)
+        .add_systems(Startup, spawn)
         .add_systems(Update, frame)
         .run();
 }

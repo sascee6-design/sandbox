@@ -14,7 +14,7 @@ name = "arxumbra-subsystem"
 path = "src/main.rs"
 
 [dependencies]
-bevy = { git = "https://github.com/bevyengine/bevy", rev = "7d20007887b5be63e53d3944d73cdf4a66f42a30", default-features = false, features = [
+bevy = { git = "https://github.com/bevyengine/bevy", rev = "d2fc31555b83946e641488450dc06eb7e3c47538", default-features = false, features = [
   "std",
   "bevy_asset",
   "bevy_window",
@@ -33,3 +33,36 @@ blake3 = { git = "https://github.com/blake3-team/blake3", rev = "5598db50296ffeb
 
 [patch.crates-io]
 blake3 = { git = "https://github.com/blake3-team/blake3", rev = "5598db50296ffeb363f7fe37e81c99fa5eb35121" }
+
+[package.metadata.android]
+package = "com.arxumbra.daylight"
+build_targets = ["aarch64-linux-android", "x86_64-linux-android"]
+use_aapt2 = true
+
+[package.metadata.android.sdk]
+min_sdk_version = 24
+target_sdk_version = 38
+
+[package.metadata.android.application]
+label = "Arxumbra Daylight"
+theme = "@android:style/Theme.NoTitleBar.Fullscreen"
+debuggable = false
+has_code = false
+allow_backup = false
+extract_native_libs = false
+uses_cleartext_traffic = false
+
+[[package.metadata.android.application.activity]]
+name = "android.app.NativeActivity"
+orientation = "sensorLandscape"
+exported = true
+resizeable_activity = true
+config_changes = "layoutDirection|locale|orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode"
+
+[[package.metadata.android.application.activity.meta_data]]
+name = "android.app.lib_name"
+value = "arxumbra_subsystem"
+
+[[package.metadata.android.application.activity.intent_filter]]
+actions = ["android.intent.action.MAIN"]
+categories = ["android.intent.category.LAUNCHER"]

@@ -24,7 +24,7 @@ jobs:
           tar -xJf "$HOME/llvm.tar.xz" -C "$HOME/llvm" --strip-components=1
           echo "$HOME/llvm/bin" >> "$GITHUB_PATH"
       - run: |
-          export RUSTFLAGS='--cfg getrandom_backend="wasm_js" -C opt-level=3 -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C linker=wasm-ld -C link-arg=--gc-sections -C target-feature=+simd128,+bulk-memory,+mutable-globals,+nontrapping-fptoint,+sign-ext'
+          export RUSTFLAGS='--cfg getrandom_backend="wasm_js" -C opt-level=3 -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C linker=wasm-ld -C link-arg=--gc-sections -C target-feature=+simd128,+bulk-memory,+mutable-globals,+nontrapping-fptoint,+sign-ext'
           cargo --config profile.release.incremental=false build --release --lib --target wasm32-unknown-unknown
       - run: wasm-opt -O4 --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --strip-debug --strip-producers --vacuum --dce target/wasm32-unknown-unknown/release/arxumbra_subsystem.wasm --output Web-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.wasm
       - uses: actions/upload-artifact@v7
@@ -45,19 +45,18 @@ jobs:
           java-version: "17"
       - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add aarch64-linux-android && cargo generate-lockfile
       - run: yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null || test $? -eq 141
-      - run: /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-38.0-beta2" "build-tools;38.0.0-rc2" "ndk;30.0.16248370"
+      - run: /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "platforms;android-38.0-beta2" "build-tools;38.0.0-rc2" "ndk;30.0.16248370"
+      - run: cargo install --git https://github.com/mzdk100/cargo-apk2 --locked cargo-apk2
       - run: |
-          export PATH="/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
-          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C linker=aarch64-linux-android24-clang -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2'
-          cargo --config profile.release.incremental=false build --release --target aarch64-linux-android
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          cp target/aarch64-linux-android/release/libarxumbra_subsystem.so android/app/src/main/jniLibs/arm64-v8a/
-          llvm-strip --strip-unneeded android/app/src/main/jniLibs/arm64-v8a/libarxumbra_subsystem.so
-      - run: keytool -genkeypair -keystore target/daylight.keystore -storepass daylight -keypass daylight -alias daylight -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Arxumbra,OU=Daylight,O=Arxumbra,C=US"
-      - run: mkdir -p target/daylight && /usr/local/lib/android/sdk/build-tools/38.0.0-rc2/aapt2 link -I /usr/local/lib/android/sdk/platforms/android-38.0-beta2/android.jar --manifest android/app/src/main/AndroidManifest.xml -o target/daylight/base.apk
-      - run: python3 -c "import zipfile; z=zipfile.ZipFile('target/daylight/base.apk','a'); z.write('android/app/src/main/jniLibs/arm64-v8a/libarxumbra_subsystem.so','lib/arm64-v8a/libarxumbra_subsystem.so',compress_type=zipfile.ZIP_STORED); z.close()"
-      - run: /usr/local/lib/android/sdk/build-tools/38.0.0-rc2/zipalign -f -p 4 target/daylight/base.apk target/daylight/unsigned.apk && /usr/local/lib/android/sdk/build-tools/38.0.0-rc2/apksigner sign --ks target/daylight.keystore --ks-pass pass:daylight --key-pass pass:daylight --out AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk target/daylight/unsigned.apk
-      - run: python3 -c "import zipfile; z=zipfile.ZipFile('AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk'); assert not any(n.endswith('.dex') for n in z.namelist()); assert 'lib/arm64-v8a/libarxumbra_subsystem.so' in z.namelist()" && /usr/local/lib/android/sdk/build-tools/38.0.0-rc2/apksigner verify --verbose AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/30.0.16248370"
+          ln -sfn android-38.0-beta2 "$ANDROID_HOME/platforms/android-38"
+          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2 -C link-arg=-Wl,-z,max-page-size=16384'
+          export CARGO_PROFILE_DEV_INCREMENTAL=false
+          cargo apk2 build --target aarch64-linux-android --lib
+      - run: |
+          apk_path=$(find target -name '*.apk' ! -name '*-unaligned.apk' | head -n 1)
+          cp "$apk_path" AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
       - uses: actions/upload-artifact@v7
         with:
           name: AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -76,19 +75,18 @@ jobs:
           java-version: "17"
       - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add x86_64-linux-android && cargo generate-lockfile
       - run: yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null || test $? -eq 141
-      - run: /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-38.0-beta2" "build-tools;38.0.0-rc2" "ndk;30.0.16248370"
+      - run: /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "platforms;android-38.0-beta2" "build-tools;38.0.0-rc2" "ndk;30.0.16248370"
+      - run: cargo install --git https://github.com/mzdk100/cargo-apk2 --locked cargo-apk2
       - run: |
-          export PATH="/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
-          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C linker=x86_64-linux-android24-clang -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2'
-          cargo --config profile.release.incremental=false build --release --target x86_64-linux-android
-          mkdir -p android/app/src/main/jniLibs/x86_64
-          cp target/x86_64-linux-android/release/libarxumbra_subsystem.so android/app/src/main/jniLibs/x86_64/
-          llvm-strip --strip-unneeded android/app/src/main/jniLibs/x86_64/libarxumbra_subsystem.so
-      - run: keytool -genkeypair -keystore target/daylight.keystore -storepass daylight -keypass daylight -alias daylight -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Arxumbra,OU=Daylight,O=Arxumbra,C=US"
-      - run: mkdir -p target/daylight && /usr/local/lib/android/sdk/build-tools/38.0.0-rc2/aapt2 link -I /usr/local/lib/android/sdk/platforms/android-38.0-beta2/android.jar --manifest android/app/src/main/AndroidManifest.xml -o target/daylight/base.apk
-      - run: python3 -c "import zipfile; z=zipfile.ZipFile('target/daylight/base.apk','a'); z.write('android/app/src/main/jniLibs/x86_64/libarxumbra_subsystem.so','lib/x86_64/libarxumbra_subsystem.so',compress_type=zipfile.ZIP_STORED); z.close()"
-      - run: /usr/local/lib/android/sdk/build-tools/38.0.0-rc2/zipalign -f -p 4 target/daylight/base.apk target/daylight/unsigned.apk && /usr/local/lib/android/sdk/build-tools/38.0.0-rc2/apksigner sign --ks target/daylight.keystore --ks-pass pass:daylight --key-pass pass:daylight --out x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk target/daylight/unsigned.apk
-      - run: python3 -c "import zipfile; z=zipfile.ZipFile('x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk'); assert not any(n.endswith('.dex') for n in z.namelist()); assert 'lib/x86_64/libarxumbra_subsystem.so' in z.namelist()" && /usr/local/lib/android/sdk/build-tools/38.0.0-rc2/apksigner verify --verbose x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/30.0.16248370"
+          ln -sfn android-38.0-beta2 "$ANDROID_HOME/platforms/android-38"
+          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,-O2 -C link-arg=-Wl,-z,max-page-size=16384'
+          export CARGO_PROFILE_DEV_INCREMENTAL=false
+          cargo apk2 build --target x86_64-linux-android --lib
+      - run: |
+          apk_path=$(find target -name '*.apk' ! -name '*-unaligned.apk' | head -n 1)
+          cp "$apk_path" x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
       - uses: actions/upload-artifact@v7
         with:
           name: x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -109,8 +107,8 @@ jobs:
           tar -xJf "$HOME/llvm.tar.xz" -C "$HOME/llvm" --strip-components=1
           echo "$HOME/llvm/bin" >> "$GITHUB_PATH"
       - run: |
-          mkdir -p /tmp/muslstub && ar rcs /tmp/muslstub/libdl.a && printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub "$@"\n' > /tmp/muslstub/ld.lld && chmod +x /tmp/muslstub/ld.lld
-          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2'
+          mkdir -p /tmp/muslstub && printf '!<arch>\n' > /tmp/muslstub/libdl.a && printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub "$@"\n' > /tmp/muslstub/ld.lld && chmod +x /tmp/muslstub/ld.lld
+          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2'
           cargo --config profile.release.incremental=false build --release --bin arxumbra-subsystem --target aarch64-unknown-linux-musl
       - run: llvm-strip --strip-unneeded target/aarch64-unknown-linux-musl/release/arxumbra-subsystem && cp target/aarch64-unknown-linux-musl/release/arxumbra-subsystem AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
       - uses: actions/upload-artifact@v7
@@ -133,8 +131,8 @@ jobs:
           tar -xJf "$HOME/llvm.tar.xz" -C "$HOME/llvm" --strip-components=1
           echo "$HOME/llvm/bin" >> "$GITHUB_PATH"
       - run: |
-          mkdir -p /tmp/muslstub && ar rcs /tmp/muslstub/libdl.a && printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub "$@"\n' > /tmp/muslstub/ld.lld && chmod +x /tmp/muslstub/ld.lld
-          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2'
+          mkdir -p /tmp/muslstub && printf '!<arch>\n' > /tmp/muslstub/libdl.a && printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub "$@"\n' > /tmp/muslstub/ld.lld && chmod +x /tmp/muslstub/ld.lld
+          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2'
           cargo --config profile.release.incremental=false build --release --bin arxumbra-subsystem --target x86_64-unknown-linux-musl
       - run: llvm-strip --strip-unneeded target/x86_64-unknown-linux-musl/release/arxumbra-subsystem && cp target/x86_64-unknown-linux-musl/release/arxumbra-subsystem x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
       - uses: actions/upload-artifact@v7
@@ -149,11 +147,13 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add aarch64-apple-darwin && cargo generate-lockfile
+      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add aarch64-apple-darwin && rustup component add llvm-tools-preview && cargo generate-lockfile
       - run: |
-          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C linker=clang -C link-arg=-Wl,-dead_strip -C link-arg=-Wl,-O2'
+          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C linker=clang -C link-arg=-Wl,-dead_strip -C link-arg=-Wl,-O2'
           cargo --config profile.release.incremental=false build --release --target aarch64-apple-darwin
-      - run: strip -x target/aarch64-apple-darwin/release/arxumbra-subsystem && cp target/aarch64-apple-darwin/release/arxumbra-subsystem AArch64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
+      - run: |
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          "$(rustc --print sysroot)/lib/rustlib/$host/bin/llvm-strip" --strip-unneeded target/aarch64-apple-darwin/release/arxumbra-subsystem && cp target/aarch64-apple-darwin/release/arxumbra-subsystem AArch64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
       - uses: actions/upload-artifact@v7
         with:
           name: AArch64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -166,11 +166,13 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add x86_64-apple-darwin && cargo generate-lockfile
+      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add x86_64-apple-darwin && rustup component add llvm-tools-preview && cargo generate-lockfile
       - run: |
-          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C linker=clang -C link-arg=-Wl,-dead_strip -C link-arg=-Wl,-O2'
+          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C linker=clang -C link-arg=-Wl,-dead_strip -C link-arg=-Wl,-O2'
           cargo --config profile.release.incremental=false build --release --target x86_64-apple-darwin
-      - run: strip -x target/x86_64-apple-darwin/release/arxumbra-subsystem && cp target/x86_64-apple-darwin/release/arxumbra-subsystem x86_64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
+      - run: |
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          "$(rustc --print sysroot)/lib/rustlib/$host/bin/llvm-strip" --strip-unneeded target/x86_64-apple-darwin/release/arxumbra-subsystem && cp target/x86_64-apple-darwin/release/arxumbra-subsystem x86_64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
       - uses: actions/upload-artifact@v7
         with:
           name: x86_64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -186,22 +188,12 @@ jobs:
       - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add aarch64-pc-windows-msvc && rustup component add llvm-tools-preview && cargo generate-lockfile
       - shell: pwsh
         run: |
-          $candidates = @()
-          $llvm = "C:\Program Files\LLVM\bin\lld-link.exe"
-          if (Test-Path $llvm) { $candidates += $llvm }
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          if (Test-Path $vswhere) {
-            $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-            if ($vs) { $candidates += Get-ChildItem (Join-Path $vs "VC\Tools") -Recurse -Filter "lld-link.exe" -ErrorAction SilentlyContinue | ForEach-Object FullName }
-          }
-          $cmd = Get-Command "lld-link.exe" -ErrorAction SilentlyContinue
-          if ($cmd) { $candidates += $cmd.Source }
-          if ($candidates.Count -eq 0) { throw "lld-link.exe not found" }
-          Add-Content -Path $env:GITHUB_PATH -Value (Split-Path -Parent $candidates[0])
-          Write-Host "lld-link: $($candidates[0])"
+          curl.exe -fL --retry 5 --retry-delay 2 -o "$env:USERPROFILE\llvm.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/clang+llvm-23.1.7-x86_64-pc-windows-msvc.tar.xz
+          New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\llvm" | Out-Null
+          tar -xJf "$env:USERPROFILE\llvm.tar.xz" -C "$env:USERPROFILE\llvm" --strip-components=1
       - shell: cmd
         run: >-
-          set "RUSTFLAGS=-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C linker=lld-link -C link-arg=/OPT:REF -C link-arg=/OPT:ICF -C link-arg=/LTCG" &&
+          set "RUSTFLAGS=-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C linker=%USERPROFILE%\llvm\bin\lld-link.exe -C link-arg=/OPT:REF -C link-arg=/OPT:ICF -C link-arg=/LTCG" &&
           call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" amd64_arm64 &&
           cargo --config profile.release.incremental=false build --release --target aarch64-pc-windows-msvc
       - shell: pwsh
@@ -221,22 +213,12 @@ jobs:
       - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add x86_64-pc-windows-msvc && rustup component add llvm-tools-preview && cargo generate-lockfile
       - shell: pwsh
         run: |
-          $candidates = @()
-          $llvm = "C:\Program Files\LLVM\bin\lld-link.exe"
-          if (Test-Path $llvm) { $candidates += $llvm }
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          if (Test-Path $vswhere) {
-            $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-            if ($vs) { $candidates += Get-ChildItem (Join-Path $vs "VC\Tools") -Recurse -Filter "lld-link.exe" -ErrorAction SilentlyContinue | ForEach-Object FullName }
-          }
-          $cmd = Get-Command "lld-link.exe" -ErrorAction SilentlyContinue
-          if ($cmd) { $candidates += $cmd.Source }
-          if ($candidates.Count -eq 0) { throw "lld-link.exe not found" }
-          Add-Content -Path $env:GITHUB_PATH -Value (Split-Path -Parent $candidates[0])
-          Write-Host "lld-link: $($candidates[0])"
+          curl.exe -fL --retry 5 --retry-delay 2 -o "$env:USERPROFILE\llvm.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/clang+llvm-23.1.7-x86_64-pc-windows-msvc.tar.xz
+          New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\llvm" | Out-Null
+          tar -xJf "$env:USERPROFILE\llvm.tar.xz" -C "$env:USERPROFILE\llvm" --strip-components=1
       - shell: cmd
         run: >-
-          set "RUSTFLAGS=-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C target-cpu=generic -C linker=lld-link -C link-arg=/OPT:REF -C link-arg=/OPT:ICF -C link-arg=/LTCG" &&
+          set "RUSTFLAGS=-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C linker=%USERPROFILE%\llvm\bin\lld-link.exe -C link-arg=/OPT:REF -C link-arg=/OPT:ICF -C link-arg=/LTCG" &&
           call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" amd64 &&
           cargo --config profile.release.incremental=false build --release --target x86_64-pc-windows-msvc
       - shell: pwsh
