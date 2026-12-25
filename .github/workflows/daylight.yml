@@ -23,8 +23,6 @@ env:
   CARGO_PROFILE_RELEASE_INCREMENTAL: "false"
   HARD_RUSTFLAGS: >-
     -Zunstable-options
-    -Cpanic=immediate-abort
-    -Zlocation-detail=none
     -Cforce-frame-pointers=no
     -Cllvm-args=-enable-dfa-jump-thread
 
@@ -61,7 +59,7 @@ jobs:
             -Clink-arg=--gc-sections
             -Clink-arg=-O2
         run: |
-          docker exec -e RUSTFLAGS -i build sh -eu <<'EOF'
+          docker exec -e RUSTFLAGS -e CARGO_PROFILE_RELEASE_STRIP=none -i build sh -eu <<'EOF'
           export PATH=/root/.cargo/bin:$PATH CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=llvm-cc CC=clang AR=llvm-ar
           cargo build --release --bin arxumbra-subsystem --target wasm32-unknown-unknown -Zbuild-std=std,panic_abort -Zbuild-std-features=
           EOF
@@ -72,9 +70,10 @@ jobs:
           N=Web-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
           WB=$(cargo pkgid wasm-bindgen | sed 's/.*[@#]//')
           curl -fsSL --retry 5 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$WB/wasm-bindgen-$WB-x86_64-unknown-linux-musl.tar.gz" | tar -xz -C /tmp
-          "/tmp/wasm-bindgen-$WB-x86_64-unknown-linux-musl/wasm-bindgen" --target web --no-typescript --out-dir dist --out-name "$N" target/wasm32-unknown-unknown/release/arxumbra-subsystem.wasm
-          wasm-opt -O4 --converge --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types --enable-multivalue --strip-debug --strip-producers --vacuum --dce "dist/${N}_bg.wasm" -o "dist/${N}_bg.wasm"
-          printf '%s\n' '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Arxumbra Daylight</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{display:block;outline:none}</style><body>' "<script type=\"module\">import init from './${N}.js';init();</script>" > dist/index.html
+          "/tmp/wasm-bindgen-$WB-x86_64-unknown-linux-musl/wasm-bindgen" --target web --no-typescript --out-dir dist --out-name app target/wasm32-unknown-unknown/release/arxumbra-subsystem.wasm
+          wasm-opt -O4 --converge --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types --enable-multivalue --strip-debug --strip-producers --strip-target-features --vacuum --dce dist/app_bg.wasm -o "dist/$N.wasm"
+          rm dist/app_bg.wasm && mv dist/app.js "dist/$N.js"
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Arxumbra Daylight</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{display:block;outline:none}</style><body>' "<script type=\"module\">import init from './${N}.js';init({module_or_path:'./${N}.wasm'});</script>" > dist/index.html
           ls -l dist
           EOF
       - name: Launch test (headless Chrome, WebGL2, every pixel black over a red page)
@@ -152,7 +151,7 @@ jobs:
         run: |
           rustup toolchain install nightly --profile minimal --component rust-src --target aarch64-linux-android
           rustup default nightly
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || test $? -eq 141
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-38.0-beta2" "build-tools;38.0.0-rc2" "ndk;30.0.16248370" >/dev/null
       - name: Build (release, build-std)
         env:
@@ -244,7 +243,7 @@ jobs:
         run: |
           rustup toolchain install nightly --profile minimal --component rust-src --target x86_64-linux-android
           rustup default nightly
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || test $? -eq 141
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-38.0-beta2" "build-tools;38.0.0-rc2" "ndk;30.0.16248370" >/dev/null
       - name: Build (release, build-std)
         env:
@@ -380,21 +379,29 @@ jobs:
           sleep 3
           export DISPLAY=:99
           pixels() { xwd -root -silent | magick xwd:- -format "%[fx:$1]" info:; }
+          alive() {
+            sleep 20
+            kill -0 $APP 2>/dev/null && return
+            STATUS=0; wait $APP || STATUS=$?
+            echo "application exited with status $STATUS"
+            apk add --no-cache strace >/dev/null
+            strace -f -e trace=openat,write ./AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0 2>&1 | grep -E 'ENOENT.*\.so|write\(2|SIG' | tail -n 60
+            exit 1
+          }
           test "$(pixels minima)" = 1
           ./AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0 &
           APP=$!
-          sleep 20
-          kill -0 $APP
+          alive
           test "$(pixels maxima)" = 0
           kill $APP
           echo 'X11: alive, every pixel black'
           unset DISPLAY
           weston --backend=headless --socket=wayland-smoke >/tmp/weston.log 2>&1 &
           sleep 3
-          WAYLAND_DISPLAY=wayland-smoke ./AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0 &
+          export WAYLAND_DISPLAY=wayland-smoke
+          ./AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0 &
           APP=$!
-          sleep 20
-          kill -0 $APP
+          alive
           kill $APP
           echo 'Wayland: alive'
           EOF
@@ -458,21 +465,29 @@ jobs:
           sleep 3
           export DISPLAY=:99
           pixels() { xwd -root -silent | magick xwd:- -format "%[fx:$1]" info:; }
+          alive() {
+            sleep 20
+            kill -0 $APP 2>/dev/null && return
+            STATUS=0; wait $APP || STATUS=$?
+            echo "application exited with status $STATUS"
+            apk add --no-cache strace >/dev/null
+            strace -f -e trace=openat,write ./x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0 2>&1 | grep -E 'ENOENT.*\.so|write\(2|SIG' | tail -n 60
+            exit 1
+          }
           test "$(pixels minima)" = 1
           ./x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0 &
           APP=$!
-          sleep 20
-          kill -0 $APP
+          alive
           test "$(pixels maxima)" = 0
           kill $APP
           echo 'X11: alive, every pixel black'
           unset DISPLAY
           weston --backend=headless --socket=wayland-smoke >/tmp/weston.log 2>&1 &
           sleep 3
-          WAYLAND_DISPLAY=wayland-smoke ./x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0 &
+          export WAYLAND_DISPLAY=wayland-smoke
+          ./x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0 &
           APP=$!
-          sleep 20
-          kill -0 $APP
+          alive
           kill $APP
           echo 'Wayland: alive'
           EOF
@@ -595,6 +610,7 @@ jobs:
             [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
             [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr window, ref Point point);
             [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int cx, int cy, uint flags);
+            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
           }
           '@
           [Win]::SetProcessDPIAware() | Out-Null
@@ -611,6 +627,9 @@ jobs:
           [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($origin.X + 100, $origin.Y + 100, 0, 0, $bitmap.Size)
           $lit = 0
           foreach ($x in 0..63) { foreach ($y in 0..63) { $c = $bitmap.GetPixel($x, $y); if ($c.R -or $c.G -or $c.B) { $lit++ } } }
+          "window '$($app.MainWindowTitle)' handle $($app.MainWindowHandle), foreground $([Win]::GetForegroundWindow()), client origin $($origin.X),$($origin.Y)"
+          "sample colour: $($bitmap.GetPixel(32, 32))"
+          Get-Content stderr.txt -ErrorAction SilentlyContinue
           Stop-Process -Id $app.Id
           "non-black pixels: $lit"
           if ($lit) { throw 'window is not black' }
@@ -664,6 +683,7 @@ jobs:
             [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
             [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr window, ref Point point);
             [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int cx, int cy, uint flags);
+            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
           }
           '@
           [Win]::SetProcessDPIAware() | Out-Null
@@ -680,6 +700,9 @@ jobs:
           [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($origin.X + 100, $origin.Y + 100, 0, 0, $bitmap.Size)
           $lit = 0
           foreach ($x in 0..63) { foreach ($y in 0..63) { $c = $bitmap.GetPixel($x, $y); if ($c.R -or $c.G -or $c.B) { $lit++ } } }
+          "window '$($app.MainWindowTitle)' handle $($app.MainWindowHandle), foreground $([Win]::GetForegroundWindow()), client origin $($origin.X),$($origin.Y)"
+          "sample colour: $($bitmap.GetPixel(32, 32))"
+          Get-Content stderr.txt -ErrorAction SilentlyContinue
           Stop-Process -Id $app.Id
           "non-black pixels: $lit"
           if ($lit) { throw 'window is not black' }
