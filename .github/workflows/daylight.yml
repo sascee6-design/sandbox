@@ -144,7 +144,7 @@ jobs:
           export XDG_RUNTIME_DIR=/tmp/xdg
           mkdir -p "$XDG_RUNTIME_DIR"
           chmod 700 "$XDG_RUNTIME_DIR"
-          weston --backend=headless --renderer=pixman --no-config --socket=wayland-ci >"$HOME/weston.log" 2>&1 &
+          weston --backend=headless --renderer=pixman --no-config --shell=kiosk --socket=wayland-ci >"$HOME/weston.log" 2>&1 &
           WPID=$!
           for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
           if [ ! -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then { echo "::error::weston socket missing"; tail -n 25 "$HOME/weston.log"; } | cut -c1-240 | sed "s/^/::error::/"; exit 1; fi
@@ -153,7 +153,7 @@ jobs:
           set -e
           pkill -f "$BIN" 2>/dev/null || true
           if grep -qE "uncaught target signal 11|SIGSEGV" "$HOME/qstrace.out" 2>/dev/null; then
-            { echo "QFAULT:"; grep -B40 -A6 -E "uncaught target signal 11|SIGSEGV" "$HOME/qstrace.out" | tail -c 4000; echo "QHEAD:"; head -c 2000 "$HOME/qstrace.out"; } | tr '\n' '|' | head -c 7000 | sed 's/^/::error::/'
+            { echo "QFAULT:"; grep -B6 -A2 -E "uncaught target signal 11|SIGSEGV" "$HOME/qstrace.out" | tail -n 12 | cut -c1-200; } | sed 's/^/::error::/'
             exit 1
           fi
           set +e
@@ -230,7 +230,7 @@ jobs:
           export XDG_RUNTIME_DIR=/tmp/xdg
           mkdir -p "$XDG_RUNTIME_DIR"
           chmod 700 "$XDG_RUNTIME_DIR"
-          weston --backend=headless --renderer=pixman --no-config --socket=wayland-ci >"$HOME/weston.log" 2>&1 &
+          weston --backend=headless --renderer=pixman --no-config --shell=kiosk --socket=wayland-ci >"$HOME/weston.log" 2>&1 &
           WPID=$!
           for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
           if [ ! -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then { echo "::error::weston socket missing"; tail -n 25 "$HOME/weston.log"; } | cut -c1-240 | sed "s/^/::error::/"; exit 1; fi
