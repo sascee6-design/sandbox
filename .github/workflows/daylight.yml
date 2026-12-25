@@ -241,7 +241,9 @@ jobs:
           wrc=0; env -u DISPLAY WAYLAND_DISPLAY=$WD timeout 10 stdbuf -oL -eL "$WI" >"$HOME/hostinfo.out" 2>&1 || wrc=$?
           { echo "WINFO-RC=$wrc"; head -n 6 "$HOME/hostinfo.out"; } | tr -cd '[:print:]\n' | cut -c1-200 | sed "s/^/::warning::/"
           { echo "HOSTINFO-TAIL:"; tail -n 4 "$HOME/hostinfo.out" 2>/dev/null; } | tr -cd '[:print:]\n' | cut -c1-200 | sed "s/^/::warning::/" || true
-          grep -ohE "WaylandError.{0,160}" "$HOME"/*.out "$HOME"/*.log 2>/dev/null | head -n 2 | tr -cd '[:print:]' | sed "s/^/::warning::WE /" || true
+          grep -ohE "WaylandError.{0,160}" "$HOME"/*.out "$HOME"/*.log 2>/dev/null | head -n 2 | cut -c1-200 | sed "s/^/::warning::WE /" || true
+          pgrep -a sway | cut -c1-100 | head -n 2 | sed "s/^/::warning::SWAY /" || true; ls -la "$XDG_RUNTIME_DIR" 2>&1 | grep wayland | sed "s/^/::warning::SOCK /" || true
+          head -c 400 "$HOME/hostinfo.out" | tr -cd '[:print:]\n' | sed "s/^/::warning::HI /" || true
           set +e
           set +e
           E=$(env -u LD_LIBRARY_PATH llvm-readelf -h "./$BIN" | awk '/Entry point/{print $NF}')
