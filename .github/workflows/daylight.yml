@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   j0:
+    if: false
     name: Web-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -35,6 +36,7 @@ jobs:
           if-no-files-found: error
 
   j1:
+    if: false
     name: AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -64,6 +66,7 @@ jobs:
           if-no-files-found: error
 
   j2:
+    if: false
     name: x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -297,8 +300,8 @@ jobs:
           if-no-files-found: error
 
   j5:
-    name: AArch64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
     if: false
+    name: AArch64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
     runs-on: macos-15
     timeout-minutes: 180
     steps:
@@ -317,8 +320,8 @@ jobs:
           if-no-files-found: error
 
   j6:
-    name: x86_64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
     if: false
+    name: x86_64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
     runs-on: macos-15-intel
     timeout-minutes: 180
     steps:
@@ -337,6 +340,7 @@ jobs:
           if-no-files-found: error
 
   j7:
+    if: false
     name: AArch64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
     runs-on: windows-11-arm
     timeout-minutes: 180
@@ -368,6 +372,7 @@ jobs:
           if-no-files-found: error
 
   j8:
+    if: false
     name: x86_64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
     runs-on: windows-latest
     timeout-minutes: 180
