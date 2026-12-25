@@ -144,7 +144,7 @@ jobs:
           export XDG_RUNTIME_DIR=/tmp/xdg
           mkdir -p "$XDG_RUNTIME_DIR"
           chmod 700 "$XDG_RUNTIME_DIR"
-          weston --backend=headless --renderer=pixman --no-config --shell=kiosk --socket=wayland-ci --debug >"$HOME/weston.log" 2>&1 &
+          weston --backend=headless --renderer=pixman --no-config --shell=fullscreen --socket=wayland-ci --debug >"$HOME/weston.log" 2>&1 &
           WPID=$!
           for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
           if [ ! -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then { echo "::error::weston socket missing"; tail -n 25 "$HOME/weston.log"; } | cut -c1-240 | sed "s/^/::error::/"; exit 1; fi
@@ -230,7 +230,7 @@ jobs:
           export XDG_RUNTIME_DIR=/tmp/xdg
           mkdir -p "$XDG_RUNTIME_DIR"
           chmod 700 "$XDG_RUNTIME_DIR"
-          weston --backend=headless --renderer=pixman --no-config --shell=kiosk --socket=wayland-ci --debug >"$HOME/weston.log" 2>&1 &
+          weston --backend=headless --renderer=pixman --no-config --shell=fullscreen --socket=wayland-ci --debug >"$HOME/weston.log" 2>&1 &
           WPID=$!
           for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
           if [ ! -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then { echo "::error::weston socket missing"; tail -n 25 "$HOME/weston.log"; } | cut -c1-240 | sed "s/^/::error::/"; exit 1; fi
