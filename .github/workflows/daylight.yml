@@ -124,7 +124,7 @@ jobs:
           printf '!<arch>\n' > /tmp/muslstub/libdl.a
           printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub -L%s/usr/lib -L%s/lib -L/usr/lib/aarch64-linux-musl "$@"\n' "$ROOT" "$ROOT" > /tmp/muslstub/ld.lld
           chmod +x /tmp/muslstub/ld.lld
-          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C target-feature=-crt-static -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2'
+          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C target-feature=-crt-static -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2 -C link-arg=/usr/lib/aarch64-linux-musl/crt1.o'
           set -o pipefail
           cargo --config profile.release.incremental=false build --release --bin arxumbra-subsystem --target aarch64-unknown-linux-musl 2>&1 | tee /tmp/build.log || { { grep -m1 -A7 '^error' /tmp/build.log || tail -8 /tmp/build.log; echo "wrapper:"; cat /tmp/muslstub/ld.lld; echo "root/lib:"; ls -la "$ROOT/lib" 2>&1 | head -15; echo "root/usr/lib (gcc):"; ls "$ROOT/usr/lib" 2>&1 | grep -E 'gcc|libc' | head -10; } | head -50 | sed 's/^/::error::/'; exit 1; }
       - run: llvm-strip --strip-unneeded target/aarch64-unknown-linux-musl/release/arxumbra-subsystem && cp target/aarch64-unknown-linux-musl/release/arxumbra-subsystem AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -206,7 +206,7 @@ jobs:
           printf '!<arch>\n' > /tmp/muslstub/libdl.a
           printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub -L%s/usr/lib -L%s/lib -L/usr/lib/x86_64-linux-musl "$@"\n' "$ROOT" "$ROOT" > /tmp/muslstub/ld.lld
           chmod +x /tmp/muslstub/ld.lld
-          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C target-feature=-crt-static -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2'
+          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C target-feature=-crt-static -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2 -C link-arg=/usr/lib/x86_64-linux-musl/crt1.o'
           set -o pipefail
           cargo --config profile.release.incremental=false build --release --bin arxumbra-subsystem --target x86_64-unknown-linux-musl 2>&1 | tee /tmp/build.log || { { grep -m1 -A7 '^error' /tmp/build.log || tail -8 /tmp/build.log; echo "wrapper:"; cat /tmp/muslstub/ld.lld; echo "root/lib:"; ls -la "$ROOT/lib" 2>&1 | head -15; echo "root/usr/lib (gcc):"; ls "$ROOT/usr/lib" 2>&1 | grep -E 'gcc|libc' | head -10; } | head -50 | sed 's/^/::error::/'; exit 1; }
       - run: llvm-strip --strip-unneeded target/x86_64-unknown-linux-musl/release/arxumbra-subsystem && cp target/x86_64-unknown-linux-musl/release/arxumbra-subsystem x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
