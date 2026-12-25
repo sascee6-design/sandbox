@@ -234,6 +234,8 @@ jobs:
           WPID=$!
           for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
           if [ ! -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then { echo "::error::weston socket missing"; tail -n 25 "$HOME/weston.log"; } | cut -c1-240 | sed "s/^/::error::/"; exit 1; fi
+          env -u WAYLAND_DISPLAY xvfb-run -a timeout 8 $LOADER "./$BIN" >"$HOME/x11probe.out" 2>&1 || true
+          { echo "X11PROBE:"; tr -cd '[:print:]\n' < "$HOME/x11probe.out" | tail -n 8; } | cut -c1-200 | sed "s/^/::warning::/"
           WAYLAND_DISPLAY=wayland-ci timeout 10 stdbuf -oL -eL wayland-info >"$HOME/hostinfo.out" 2>&1 || true; echo "hostinfo done"; echo "hostinfo lines: $(wc -l < "$HOME/hostinfo.out")"; { echo "HOSTINFO:"; head -n 6 "$HOME/hostinfo.out"; } | tr -cd '[:print:]\n' | cut -c1-160 | sed "s/^/::warning::/"
           set +e
           set +e
