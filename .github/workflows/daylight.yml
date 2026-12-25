@@ -149,7 +149,7 @@ jobs:
           set -e
           pkill -f "$BIN" 2>/dev/null || true
           if grep -qE "uncaught target signal 11|SIGSEGV" "$HOME/qstrace.out" 2>/dev/null; then
-            { echo "::error::qemu-strace caught SIGSEGV"; echo "fault context:"; grep -B40 -A6 -E "uncaught target signal 11|SIGSEGV" "$HOME/qstrace.out" | tail -60; echo "strace head:"; head -25 "$HOME/qstrace.out"; } | sed 's/^/::error::/'
+            { echo "QFAULT:"; grep -B40 -A6 -E "uncaught target signal 11|SIGSEGV" "$HOME/qstrace.out" | tail -c 4000; echo "QHEAD:"; head -c 2000 "$HOME/qstrace.out"; } | tr '\n' '|' | head -c 7000 | sed 's/^/::error::/'
             exit 1
           fi
           set +e
@@ -158,7 +158,7 @@ jobs:
           set -e
           kill "$WPID" 2>/dev/null || true
           if [ "$rc" -ne 124 ]; then
-            { echo "::error::wayland launch rc=$rc"; echo "qstrace:"; tail -60 "$HOME/qstrace.out" 2>/dev/null; echo "app stdout:"; tail -40 "$HOME/wayland.out" 2>/dev/null; echo "app stderr:"; tail -20 "$HOME/wayland.log"; echo "weston:"; tail -20 "$HOME/weston.log"; } | sed 's/^/::error::/'
+            { echo "QSTRACE:"; tail -c 4000 "$HOME/qstrace.out" 2>/dev/null; echo "STDOUT:"; tail -c 1500 "$HOME/wayland.out" 2>/dev/null; echo "STDERR:"; tail -c 1000 "$HOME/wayland.log"; echo "WESTON:"; tail -c 1500 "$HOME/weston.log"; } | tr '\n' '|' | head -c 8000 | sed 's/^/::error::/'
             exit 1
           fi
           set +e
@@ -227,11 +227,11 @@ jobs:
           for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
           set +e
           set +e
-          env -u DISPLAY WAYLAND_DISPLAY=wayland-ci timeout 30 gdb -q -batch -ex "set pagination off" -ex "set confirm off" -ex run -ex "bt 25" --args "./$BIN" >"$HOME/gdb.out" 2>&1 < /dev/null
+          env -u DISPLAY -u LD_LIBRARY_PATH WAYLAND_DISPLAY=wayland-ci timeout 30 gdb -q -batch -ex "set pagination off" -ex "set confirm off" -ex "set environment LD_LIBRARY_PATH $ROOT/lib:$ROOT/usr/lib" -ex run -ex "bt 25" --args "./$BIN" >"$HOME/gdb.out" 2>&1 < /dev/null
           set -e
           pkill -f "$BIN" 2>/dev/null || true
           if grep -q "SIGSEGV" "$HOME/gdb.out"; then
-            { echo "::error::gdb caught SIGSEGV"; tail -60 "$HOME/gdb.out"; } | sed 's/^/::error::/'
+            { echo "gdb-caught:"; tail -c 5000 "$HOME/gdb.out"; } | tr '\n' '|' | head -c 6000 | sed 's/^/::error::/'
             exit 1
           fi
           echo "::notice::gdb run finished without SIGSEGV"
@@ -250,7 +250,7 @@ jobs:
           set -e
           pkill -f "$BIN" 2>/dev/null || true
           if grep -q SIGSEGV "$HOME/strace.out" 2>/dev/null; then
-            { echo "::error::strace caught SIGSEGV"; echo "gdb out:"; tail -40 "$HOME/gdb.out" 2>/dev/null; echo "fault context:"; grep -B40 -A6 "SIGSEGV" "$HOME/strace.out" | tail -55; echo "strace head:"; head -40 "$HOME/strace.out"; echo "setarch out:"; tail -8 "$HOME/setarch.out" 2>/dev/null; } | sed 's/^/::error::/'
+            { echo "gdb:"; tail -c 2000 "$HOME/gdb.out" 2>/dev/null; echo "FAULT:"; grep -B40 -A6 "SIGSEGV" "$HOME/strace.out" | tail -c 3500; echo "HEAD:"; head -c 2000 "$HOME/strace.out"; } | tr '\n' '|' | head -c 7500 | sed 's/^/::error::/'
             exit 1
           fi
           set +e
@@ -259,7 +259,7 @@ jobs:
           set -e
           kill "$WPID" 2>/dev/null || true
           if [ "$rc" -ne 124 ]; then
-            { echo "::error::wayland launch rc=$rc"; echo "gdb:"; tail -50 "$HOME/gdb.out" 2>/dev/null; echo "strace:"; tail -50 "$HOME/strace.out" 2>/dev/null; echo "app stdout:"; tail -40 "$HOME/wayland.out" 2>/dev/null; echo "app stderr:"; tail -20 "$HOME/wayland.log"; echo "weston:"; tail -20 "$HOME/weston.log"; } | sed 's/^/::error::/'
+            { echo "gdb:"; tail -c 1500 "$HOME/gdb.out" 2>/dev/null; echo "STRACE:"; tail -c 3000 "$HOME/strace.out" 2>/dev/null; echo "STDOUT:"; tail -c 1500 "$HOME/wayland.out" 2>/dev/null; echo "STDERR:"; tail -c 1000 "$HOME/wayland.log"; echo "WESTON:"; tail -c 1500 "$HOME/weston.log"; } | tr '\n' '|' | head -c 8000 | sed 's/^/::error::/'
             exit 1
           fi
           set +e
