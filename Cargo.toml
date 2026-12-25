@@ -14,7 +14,7 @@ name = "arxumbra-subsystem"
 path = "src/main.rs"
 
 [dependencies]
-bevy = { git = "https://github.com/bevyengine/bevy", rev = "d2fc31555b83946e641488450dc06eb7e3c47538", default-features = false, features = [
+bevy = { git = "https://github.com/bevyengine/bevy", rev = "e715d2d183c4a01b0d105338288f6facd53ae6e8", default-features = false, features = [
   "std",
   "bevy_asset",
   "bevy_window",

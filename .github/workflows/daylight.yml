@@ -15,19 +15,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
-      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add wasm32-unknown-unknown && cargo generate-lockfile
-      - run: sudo apt-get update && sudo apt-get install --yes binaryen
+      - uses: actions/checkout@v4
       - run: |
+          sudo apt-get update
+          sudo apt-get install --yes binaryen
           curl -fL --retry 5 --retry-delay 2 -o "$HOME/llvm.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/LLVM-23.1.8-Linux-X64.tar.xz
           mkdir -p "$HOME/llvm"
           tar -xJf "$HOME/llvm.tar.xz" -C "$HOME/llvm" --strip-components=1
           echo "$HOME/llvm/bin" >> "$GITHUB_PATH"
+      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add wasm32-unknown-unknown && cargo generate-lockfile
       - run: |
           export RUSTFLAGS='--cfg getrandom_backend="wasm_js" -C opt-level=3 -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C linker=wasm-ld -C link-arg=--gc-sections -C target-feature=+simd128,+bulk-memory,+mutable-globals,+nontrapping-fptoint,+sign-ext'
           cargo --config profile.release.incremental=false build --release --lib --target wasm32-unknown-unknown
       - run: wasm-opt -O4 --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --strip-debug --strip-producers --vacuum --dce target/wasm32-unknown-unknown/release/arxumbra_subsystem.wasm --output Web-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.wasm
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v4
         with:
           name: Web-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
           path: Web-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.wasm
@@ -38,15 +39,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
-      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add aarch64-linux-android && cargo generate-lockfile
       - run: yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null || test $? -eq 141
       - run: /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "platforms;android-38.0-beta2" "build-tools;38.0.0-rc2" "ndk;30.0.16248370"
-      - run: cargo install --git https://github.com/mzdk100/cargo-apk2 --locked cargo-apk2
+      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add aarch64-linux-android && cargo generate-lockfile && cargo install --git https://github.com/mzdk100/cargo-apk2 --locked cargo-apk2
       - run: |
           export ANDROID_HOME=/usr/local/lib/android/sdk
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/30.0.16248370"
@@ -57,7 +57,7 @@ jobs:
       - run: |
           apk_path=$(find target -name '*.apk' ! -name '*-unaligned.apk' | head -n 1)
           cp "$apk_path" AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v4
         with:
           name: AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
           path: AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
@@ -68,15 +68,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
-      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add x86_64-linux-android && cargo generate-lockfile
       - run: yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null || test $? -eq 141
       - run: /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "platforms;android-38.0-beta2" "build-tools;38.0.0-rc2" "ndk;30.0.16248370"
-      - run: cargo install --git https://github.com/mzdk100/cargo-apk2 --locked cargo-apk2
+      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add x86_64-linux-android && cargo generate-lockfile && cargo install --git https://github.com/mzdk100/cargo-apk2 --locked cargo-apk2
       - run: |
           export ANDROID_HOME=/usr/local/lib/android/sdk
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/30.0.16248370"
@@ -87,7 +86,7 @@ jobs:
       - run: |
           apk_path=$(find target -name '*.apk' ! -name '*-unaligned.apk' | head -n 1)
           cp "$apk_path" x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v4
         with:
           name: x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
           path: x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
@@ -98,20 +97,69 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
-      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add aarch64-unknown-linux-musl && cargo generate-lockfile
-      - run: sudo dpkg --add-architecture arm64 && sudo apt-get update && sudo apt-get install --yes libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libvulkan-dev mesa-common-dev musl-dev:arm64
+      - uses: actions/checkout@v4
       - run: |
+          sudo apt-get update
+          sudo apt-get install --yes weston xvfb xauth qemu-user-static xkb-data libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libvulkan-dev mesa-common-dev
+          mkdir -p "$HOME/alpine"
+          curl -fsSL https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/aarch64/latest-releases.yaml -o "$HOME/alpine/latest.yaml"
+          mini=$(sed -n 's/^file: \(alpine-minirootfs-[0-9.]*-aarch64\.tar\.gz\)$/\1/p' "$HOME/alpine/latest.yaml" | head -n 1)
+          test -n "$mini"
+          curl -fL -o "$HOME/alpine/mini.tar.gz" "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/aarch64/$mini"
+          mkdir -p "$HOME/alpine-root"
+          tar -xzf "$HOME/alpine/mini.tar.gz" -C "$HOME/alpine-root"
+          apk="$HOME/alpine-root/sbin/apk"
+          "$apk" --version >/dev/null 2>&1 || apk="$HOME/alpine-root/lib/ld-musl-aarch64.so.1 $HOME/alpine-root/sbin/apk"
+          $apk --arch aarch64 --root "$HOME/alpine-root" --initdb --allow-untrusted --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/main --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/community add musl libgcc wayland-libs-client libxkbcommon xkeyboard-config libx11 libxcursor libxrandr libxi vulkan-loader mesa-vulkan-swrast mesa-gl mesa-egl mesa-dri-gallium
+          ln -sf libgcc_s.so.1 "$HOME/alpine-root/usr/lib/libgcc_s.so"
           curl -fL --retry 5 --retry-delay 2 -o "$HOME/llvm.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/LLVM-23.1.8-Linux-X64.tar.xz
           mkdir -p "$HOME/llvm"
           tar -xJf "$HOME/llvm.tar.xz" -C "$HOME/llvm" --strip-components=1
           echo "$HOME/llvm/bin" >> "$GITHUB_PATH"
+      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add aarch64-unknown-linux-musl && cargo generate-lockfile
       - run: |
-          mkdir -p /tmp/muslstub && printf '!<arch>\n' > /tmp/muslstub/libdl.a && printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub "$@"\n' > /tmp/muslstub/ld.lld && chmod +x /tmp/muslstub/ld.lld
-          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2'
-          cargo --config profile.release.incremental=false build --release --bin arxumbra-subsystem --target aarch64-unknown-linux-musl
+          ROOT="$HOME/alpine-root"
+          mkdir -p /tmp/muslstub
+          printf '!<arch>\n' > /tmp/muslstub/libdl.a
+          printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub -L%s/usr/lib -L%s/lib "$@"\n' "$ROOT" "$ROOT" > /tmp/muslstub/ld.lld
+          chmod +x /tmp/muslstub/ld.lld
+          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C target-feature=-crt-static -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2'
+          set -o pipefail
+          cargo --config profile.release.incremental=false build --release --bin arxumbra-subsystem --target aarch64-unknown-linux-musl 2>&1 | tee /tmp/build.log || { { grep -m1 -A7 '^error' /tmp/build.log || tail -8 /tmp/build.log; } | head -8 | sed 's/^/::error::/'; exit 1; }
       - run: llvm-strip --strip-unneeded target/aarch64-unknown-linux-musl/release/arxumbra-subsystem && cp target/aarch64-unknown-linux-musl/release/arxumbra-subsystem AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
-      - uses: actions/upload-artifact@v7
+      - run: |
+          ROOT="$HOME/alpine-root"
+          BIN=AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
+          test -d "$ROOT/usr/share/vulkan/icd.d"
+          mkdir -p "$HOME/icd"
+          for j in "$ROOT"/usr/share/vulkan/icd.d/*.json; do sed "s|\"/usr/lib/|\"$ROOT/usr/lib/|g" "$j" > "$HOME/icd/$(basename "$j")"; done
+          export LD_LIBRARY_PATH="$ROOT/lib:$ROOT/usr/lib"
+          export VK_ICD_FILENAMES=$(ls "$HOME/icd"/*.json | tr '\n' ':')
+          export WGPU_BACKEND=vulkan
+          export XDG_RUNTIME_DIR=/tmp/xdg
+          mkdir -p "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          weston --backend=headless --renderer=pixman --no-config --socket=wayland-ci >"$HOME/weston.log" 2>&1 &
+          WPID=$!
+          for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
+          set +e
+          env -u DISPLAY WAYLAND_DISPLAY=wayland-ci timeout 3 qemu-aarch64-static -L "$ROOT" "./$BIN" 2>"$HOME/wayland.log"
+          rc=$?
+          set -e
+          kill "$WPID" 2>/dev/null || true
+          if [ "$rc" -ne 124 ]; then
+            { echo "::error::wayland launch rc=$rc"; tail -30 "$HOME/wayland.log"; tail -20 "$HOME/weston.log"; } | sed 's/^/::error::/'
+            exit 1
+          fi
+          set +e
+          xvfb-run -a timeout 3 qemu-aarch64-static -L "$ROOT" "./$BIN" 2>"$HOME/x11.log"
+          rc=$?
+          set -e
+          if [ "$rc" -ne 124 ]; then
+            { echo "::error::x11 launch rc=$rc"; tail -30 "$HOME/x11.log"; } | sed 's/^/::error::/'
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
         with:
           name: AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
           path: AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -122,20 +170,69 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
-      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add x86_64-unknown-linux-musl && cargo generate-lockfile
-      - run: sudo apt-get update && sudo apt-get install --yes libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libvulkan-dev mesa-common-dev musl-dev
+      - uses: actions/checkout@v4
       - run: |
+          sudo apt-get update
+          sudo apt-get install --yes weston xvfb xauth xkb-data musl libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libvulkan-dev mesa-common-dev
+          mkdir -p "$HOME/alpine"
+          curl -fsSL https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/latest-releases.yaml -o "$HOME/alpine/latest.yaml"
+          mini=$(sed -n 's/^file: \(alpine-minirootfs-[0-9.]*-x86_64\.tar\.gz\)$/\1/p' "$HOME/alpine/latest.yaml" | head -n 1)
+          test -n "$mini"
+          curl -fL -o "$HOME/alpine/mini.tar.gz" "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/$mini"
+          mkdir -p "$HOME/alpine-root"
+          tar -xzf "$HOME/alpine/mini.tar.gz" -C "$HOME/alpine-root"
+          apk="$HOME/alpine-root/sbin/apk"
+          "$apk" --version >/dev/null 2>&1 || apk="$HOME/alpine-root/lib/ld-musl-x86_64.so.1 $HOME/alpine-root/sbin/apk"
+          $apk --arch x86_64 --root "$HOME/alpine-root" --initdb --allow-untrusted --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/main --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/community add musl libgcc wayland-libs-client libxkbcommon xkeyboard-config libx11 libxcursor libxrandr libxi vulkan-loader mesa-vulkan-swrast mesa-gl mesa-egl mesa-dri-gallium
+          ln -sf libgcc_s.so.1 "$HOME/alpine-root/usr/lib/libgcc_s.so"
           curl -fL --retry 5 --retry-delay 2 -o "$HOME/llvm.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/LLVM-23.1.8-Linux-X64.tar.xz
           mkdir -p "$HOME/llvm"
           tar -xJf "$HOME/llvm.tar.xz" -C "$HOME/llvm" --strip-components=1
           echo "$HOME/llvm/bin" >> "$GITHUB_PATH"
+      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add x86_64-unknown-linux-musl && cargo generate-lockfile
       - run: |
-          mkdir -p /tmp/muslstub && printf '!<arch>\n' > /tmp/muslstub/libdl.a && printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub "$@"\n' > /tmp/muslstub/ld.lld && chmod +x /tmp/muslstub/ld.lld
-          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2'
-          cargo --config profile.release.incremental=false build --release --bin arxumbra-subsystem --target x86_64-unknown-linux-musl
+          ROOT="$HOME/alpine-root"
+          mkdir -p /tmp/muslstub
+          printf '!<arch>\n' > /tmp/muslstub/libdl.a
+          printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub -L%s/usr/lib -L%s/lib "$@"\n' "$ROOT" "$ROOT" > /tmp/muslstub/ld.lld
+          chmod +x /tmp/muslstub/ld.lld
+          export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C target-feature=-crt-static -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2'
+          set -o pipefail
+          cargo --config profile.release.incremental=false build --release --bin arxumbra-subsystem --target x86_64-unknown-linux-musl 2>&1 | tee /tmp/build.log || { { grep -m1 -A7 '^error' /tmp/build.log || tail -8 /tmp/build.log; } | head -8 | sed 's/^/::error::/'; exit 1; }
       - run: llvm-strip --strip-unneeded target/x86_64-unknown-linux-musl/release/arxumbra-subsystem && cp target/x86_64-unknown-linux-musl/release/arxumbra-subsystem x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
-      - uses: actions/upload-artifact@v7
+      - run: |
+          ROOT="$HOME/alpine-root"
+          BIN=x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
+          test -d "$ROOT/usr/share/vulkan/icd.d"
+          mkdir -p "$HOME/icd"
+          for j in "$ROOT"/usr/share/vulkan/icd.d/*.json; do sed "s|\"/usr/lib/|\"$ROOT/usr/lib/|g" "$j" > "$HOME/icd/$(basename "$j")"; done
+          export LD_LIBRARY_PATH="$ROOT/lib:$ROOT/usr/lib"
+          export VK_ICD_FILENAMES=$(ls "$HOME/icd"/*.json | tr '\n' ':')
+          export WGPU_BACKEND=vulkan
+          export XDG_RUNTIME_DIR=/tmp/xdg
+          mkdir -p "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          weston --backend=headless --renderer=pixman --no-config --socket=wayland-ci >"$HOME/weston.log" 2>&1 &
+          WPID=$!
+          for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
+          set +e
+          env -u DISPLAY WAYLAND_DISPLAY=wayland-ci timeout 3 "./$BIN" 2>"$HOME/wayland.log"
+          rc=$?
+          set -e
+          kill "$WPID" 2>/dev/null || true
+          if [ "$rc" -ne 124 ]; then
+            { echo "::error::wayland launch rc=$rc"; tail -30 "$HOME/wayland.log"; tail -20 "$HOME/weston.log"; } | sed 's/^/::error::/'
+            exit 1
+          fi
+          set +e
+          xvfb-run -a timeout 3 "./$BIN" 2>"$HOME/x11.log"
+          rc=$?
+          set -e
+          if [ "$rc" -ne 124 ]; then
+            { echo "::error::x11 launch rc=$rc"; tail -30 "$HOME/x11.log"; } | sed 's/^/::error::/'
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
         with:
           name: x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
           path: x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -147,7 +244,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
       - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add aarch64-apple-darwin && rustup component add llvm-tools-preview && cargo generate-lockfile
       - run: |
           export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C linker=clang -C link-arg=-Wl,-dead_strip -C link-arg=-Wl,-O2'
@@ -155,7 +252,7 @@ jobs:
       - run: |
           stripbin=$(find "$(rustc --print sysroot)/lib/rustlib" -name llvm-strip -type f | head -n 1)
           "$stripbin" --strip-unneeded target/aarch64-apple-darwin/release/arxumbra-subsystem && cp target/aarch64-apple-darwin/release/arxumbra-subsystem AArch64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v4
         with:
           name: AArch64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
           path: AArch64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -167,7 +264,7 @@ jobs:
     runs-on: macos-15-intel
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
       - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add x86_64-apple-darwin && rustup component add llvm-tools-preview && cargo generate-lockfile
       - run: |
           export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C linker=clang -C link-arg=-Wl,-dead_strip -C link-arg=-Wl,-O2'
@@ -175,7 +272,7 @@ jobs:
       - run: |
           stripbin=$(find "$(rustc --print sysroot)/lib/rustlib" -name llvm-strip -type f | head -n 1)
           "$stripbin" --strip-unneeded target/x86_64-apple-darwin/release/arxumbra-subsystem && cp target/x86_64-apple-darwin/release/arxumbra-subsystem x86_64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v4
         with:
           name: x86_64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
           path: x86_64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -183,24 +280,30 @@ jobs:
 
   j7:
     name: AArch64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
-    runs-on: windows-latest
+    runs-on: windows-11-arm
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
-      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add aarch64-pc-windows-msvc && rustup component add llvm-tools-preview && cargo generate-lockfile
+      - uses: actions/checkout@v4
       - shell: pwsh
         run: |
-          curl.exe -fL --retry 5 --retry-delay 2 -o "$env:USERPROFILE\llvm.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/clang+llvm-23.1.7-x86_64-pc-windows-msvc.tar.xz
+          curl.exe -fL --retry 5 --retry-delay 2 -o "$env:USERPROFILE\llvm.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/clang+llvm-23.1.8-aarch64-pc-windows-msvc.tar.xz
           New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\llvm" | Out-Null
           tar -xJf "$env:USERPROFILE\llvm.tar.xz" -C "$env:USERPROFILE\llvm" --strip-components=1
+      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add aarch64-pc-windows-msvc && rustup component add llvm-tools-preview && cargo generate-lockfile
       - shell: cmd
         run: >-
           set "RUSTFLAGS=-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C linker=%USERPROFILE%\llvm\bin\lld-link.exe -C link-arg=/OPT:REF -C link-arg=/OPT:ICF -C link-arg=/LTCG" &&
-          call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" amd64_arm64 &&
+          call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" arm64 &&
           cargo --config profile.release.incremental=false build --release --target aarch64-pc-windows-msvc
       - shell: pwsh
         run: $strip = Get-ChildItem "$env:USERPROFILE\.rustup\toolchains" -Recurse -Filter llvm-strip.exe | Select-Object -First 1 -ExpandProperty FullName; & $strip --strip-unneeded target/aarch64-pc-windows-msvc/release/arxumbra-subsystem.exe; Copy-Item target/aarch64-pc-windows-msvc/release/arxumbra-subsystem.exe AArch64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.exe
-      - uses: actions/upload-artifact@v7
+      - shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "AArch64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.exe" -PassThru
+          Start-Sleep -Seconds 3
+          if ($p.HasExited) { Write-Output "::error::process exited early with code $($p.ExitCode)"; exit 1 }
+          $p.Kill()
+      - uses: actions/upload-artifact@v4
         with:
           name: AArch64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
           path: AArch64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.exe
@@ -211,13 +314,13 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
-      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add x86_64-pc-windows-msvc && rustup component add llvm-tools-preview && cargo generate-lockfile
+      - uses: actions/checkout@v4
       - shell: pwsh
         run: |
           curl.exe -fL --retry 5 --retry-delay 2 -o "$env:USERPROFILE\llvm.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/clang+llvm-23.1.7-x86_64-pc-windows-msvc.tar.xz
           New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\llvm" | Out-Null
           tar -xJf "$env:USERPROFILE\llvm.tar.xz" -C "$env:USERPROFILE\llvm" --strip-components=1
+      - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add x86_64-pc-windows-msvc && rustup component add llvm-tools-preview && cargo generate-lockfile
       - shell: cmd
         run: >-
           set "RUSTFLAGS=-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C linker=%USERPROFILE%\llvm\bin\lld-link.exe -C link-arg=/OPT:REF -C link-arg=/OPT:ICF -C link-arg=/LTCG" &&
@@ -225,7 +328,13 @@ jobs:
           cargo --config profile.release.incremental=false build --release --target x86_64-pc-windows-msvc
       - shell: pwsh
         run: $strip = Get-ChildItem "$env:USERPROFILE\.rustup\toolchains" -Recurse -Filter llvm-strip.exe | Select-Object -First 1 -ExpandProperty FullName; & $strip --strip-unneeded target/x86_64-pc-windows-msvc/release/arxumbra-subsystem.exe; Copy-Item target/x86_64-pc-windows-msvc/release/arxumbra-subsystem.exe x86_64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.exe
-      - uses: actions/upload-artifact@v7
+      - shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "x86_64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.exe" -PassThru
+          Start-Sleep -Seconds 3
+          if ($p.HasExited) { Write-Output "::error::process exited early with code $($p.ExitCode)"; exit 1 }
+          $p.Kill()
+      - uses: actions/upload-artifact@v4
         with:
           name: x86_64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
           path: x86_64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.exe
