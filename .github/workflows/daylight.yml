@@ -227,11 +227,14 @@ jobs:
           for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
           set +e
           set +e
-          env -u DISPLAY -u LD_LIBRARY_PATH WAYLAND_DISPLAY=wayland-ci timeout 30 gdb -q -batch -ex "set pagination off" -ex "set confirm off" -ex "set environment LD_LIBRARY_PATH $ROOT/lib:$ROOT/usr/lib" -ex run -ex "bt 25" -ex "info registers" -ex "x/8i $pc" -ex "info proc mappings" --args "./$BIN" >"$HOME/gdb.out" 2>&1 < /dev/null
+          llvm-readelf -h "./$BIN" > "$HOME/elf.txt" 2>&1
+          llvm-readelf -l "./$BIN" >> "$HOME/elf.txt" 2>&1
+          llvm-readelf -d "./$BIN" >> "$HOME/elf.txt" 2>&1
+          env -u DISPLAY -u LD_LIBRARY_PATH WAYLAND_DISPLAY=wayland-ci timeout 30 gdb -q -batch -ex "set pagination off" -ex "set confirm off" -ex "set environment LD_LIBRARY_PATH $ROOT/lib:$ROOT/usr/lib" -ex run -ex "bt 25" -ex "info registers" -ex "x/8i $pc" -ex "info proc mappings" -ex "info sharedlibrary" --args "./$BIN" >"$HOME/gdb.out" 2>&1 < /dev/null
           set -e
           pkill -f "$BIN" 2>/dev/null || true
           if grep -q "SIGSEGV" "$HOME/gdb.out"; then
-            { echo "gdb-caught:"; grep -E "SIGSEGV|^#[0-9]|^(rax|rbx|rcx|rdx|rsp|rbp|rsi|rdi|rip) |=> |7ffff6|7ffff7[0-3]" "$HOME/gdb.out" | head -c 5500; } | tr '\n' '|' | head -c 6000 | sed 's/^/::error::/'
+            { echo "ELF:"; grep -E "Entry point|NEEDED|INTERP|Type:" "$HOME/elf.txt"; echo "GDB:"; grep -E "SIGSEGV|^#[0-9]|^(rax|rbx|rcx|rdx|rsp|rbp|rsi|rdi|rip) |=>|7ffff6|7ffff7[0-3]|ld-musl|alpine-root.*\.so" "$HOME/gdb.out" | head -c 5000; } | tr '\n' '|' | head -c 6000 | sed 's/^/::error::/'
             exit 1
           fi
           echo "::notice::gdb run finished without SIGSEGV"
