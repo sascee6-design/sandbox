@@ -234,7 +234,7 @@ jobs:
           WPID=$!
           for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
           if [ ! -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then { echo "::error::weston socket missing"; tail -n 25 "$HOME/weston.log"; } | cut -c1-240 | sed "s/^/::error::/"; exit 1; fi
-          WAYLAND_DISPLAY=wayland-ci timeout 10 wayland-info >"$HOME/hostinfo.out" 2>&1; echo "hostinfo rc=$?"; head -n 6 "$HOME/hostinfo.out" | cut -c1-160 | sed "s/^/::notice::/"
+          WAYLAND_DISPLAY=wayland-ci timeout 10 wayland-info >"$HOME/hostinfo.out" 2>&1 || true; echo "hostinfo done"; head -n 6 "$HOME/hostinfo.out" | cut -c1-160 | sed "s/^/::notice::/"
           set +e
           set +e
           E=$(env -u LD_LIBRARY_PATH llvm-readelf -h "./$BIN" | awk '/Entry point/{print $NF}')
