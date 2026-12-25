@@ -169,6 +169,9 @@ jobs:
             { echo "::error::x11 launch rc=$rc"; echo "app stdout:"; tail -40 "$HOME/x11.out" 2>/dev/null; echo "app stderr:"; tail -20 "$HOME/x11.log"; } | sed 's/^/::error::/'
             exit 1
           fi
+      - if: failure()
+        run: |
+          grep -hE "panicked|panic|SIG[A-Z0-9]+|rc=|Segmentation|Error|error|abort" "$HOME"/*.out "$HOME"/*.log "$HOME"/*.err 2>/dev/null | grep -v -E "apk|mesa_shader|mesa-cache|Node.js" | cut -c1-240 | tail -n 25 | sed 's/^/::error::/' || true
       - uses: actions/upload-artifact@v4
         with:
           name: AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -282,6 +285,9 @@ jobs:
             { echo "::error::x11 launch rc=$rc"; echo "app stdout:"; tail -40 "$HOME/x11.out" 2>/dev/null; echo "app stderr:"; tail -20 "$HOME/x11.log"; } | sed 's/^/::error::/'
             exit 1
           fi
+      - if: failure()
+        run: |
+          grep -hE "panicked|panic|SIG[A-Z0-9]+|rc=|Segmentation|Error|error|abort" "$HOME"/*.out "$HOME"/*.log "$HOME"/*.err 2>/dev/null | grep -v -E "apk|mesa_shader|mesa-cache|Node.js" | cut -c1-240 | tail -n 25 | sed 's/^/::error::/' || true
       - uses: actions/upload-artifact@v4
         with:
           name: x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
