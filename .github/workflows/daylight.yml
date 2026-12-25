@@ -144,12 +144,12 @@ jobs:
           export XDG_RUNTIME_DIR=/tmp/xdg
           mkdir -p "$XDG_RUNTIME_DIR"
           chmod 700 "$XDG_RUNTIME_DIR"
-          LIBSEAT_BACKEND=builtin WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 WAYLAND_DISPLAY=wayland-ci sway -d -c /dev/null >"$HOME/weston.log" 2>&1 &
+          LIBSEAT_BACKEND=builtin WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -d -c /dev/null >"$HOME/weston.log" 2>&1 &
           WPID=$!
-          for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
-          if [ ! -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then { echo "::error::weston socket missing"; tail -n 25 "$HOME/weston.log"; } | cut -c1-240 | sed "s/^/::error::/"; exit 1; fi
+          WD=""; for i in $(seq 1 30); do WD=$(ls "$XDG_RUNTIME_DIR" 2>/dev/null | grep -E '^wayland-[0-9]+$' | head -n 1); if [ -n "$WD" ]; then break; fi; sleep 1; done
+          if [ -z "$WD" ]; then { echo "::error::weston socket missing"; tail -n 25 "$HOME/weston.log"; } | cut -c1-240 | sed "s/^/::error::/"; exit 1; fi
           set +e
-          env -u DISPLAY WAYLAND_DISPLAY=wayland-ci timeout 15 $QEMU -strace -L "$ROOT" "./$BIN" >"$HOME/qstrace.out" 2>&1
+          env -u DISPLAY WAYLAND_DISPLAY=$WD timeout 15 $QEMU -strace -L "$ROOT" "./$BIN" >"$HOME/qstrace.out" 2>&1
           set -e
           pkill -f "$BIN" 2>/dev/null || true
           if grep -qE "uncaught target signal 11|SIGSEGV" "$HOME/qstrace.out" 2>/dev/null; then
@@ -157,7 +157,7 @@ jobs:
             exit 1
           fi
           set +e
-          env -u DISPLAY WAYLAND_DISPLAY=wayland-ci timeout 3 $QEMU -L "$ROOT" "./$BIN" >"$HOME/wayland.out" 2>"$HOME/wayland.log"
+          env -u DISPLAY WAYLAND_DISPLAY=$WD timeout 3 $QEMU -L "$ROOT" "./$BIN" >"$HOME/wayland.out" 2>"$HOME/wayland.log"
           rc=$?
           set -e
           kill "$WPID" 2>/dev/null || true
@@ -230,14 +230,14 @@ jobs:
           export XDG_RUNTIME_DIR=/tmp/xdg
           mkdir -p "$XDG_RUNTIME_DIR"
           chmod 700 "$XDG_RUNTIME_DIR"
-          LIBSEAT_BACKEND=builtin WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 WAYLAND_DISPLAY=wayland-ci sway -d -c /dev/null >"$HOME/weston.log" 2>&1 &
+          LIBSEAT_BACKEND=builtin WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -d -c /dev/null >"$HOME/weston.log" 2>&1 &
           WPID=$!
-          for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
-          if [ ! -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then { echo "::error::weston socket missing"; tail -n 25 "$HOME/weston.log"; } | cut -c1-240 | sed "s/^/::error::/"; exit 1; fi
+          WD=""; for i in $(seq 1 30); do WD=$(ls "$XDG_RUNTIME_DIR" 2>/dev/null | grep -E '^wayland-[0-9]+$' | head -n 1); if [ -n "$WD" ]; then break; fi; sleep 1; done
+          if [ -z "$WD" ]; then { echo "::error::weston socket missing"; tail -n 25 "$HOME/weston.log"; } | cut -c1-240 | sed "s/^/::error::/"; exit 1; fi
           env -u WAYLAND_DISPLAY xvfb-run -a timeout 8 $LOADER "./$BIN" >"$HOME/x11probe.out" 2>&1 || true
           { echo "X11PROBE:"; tr -cd '[:print:]\n' < "$HOME/x11probe.out" | tail -n 8; } | cut -c1-200 | sed "s/^/::warning::/"
           WI=$(command -v wayland-info || echo /usr/bin/wayland-info); ls -la "$WI" 2>&1 | head -n 1 | sed "s/^/::warning::WI /"
-          env -u DISPLAY WAYLAND_DISPLAY=wayland-ci timeout 10 stdbuf -oL -eL "$WI" >"$HOME/hostinfo.out" 2>&1; wrc=$?
+          env -u DISPLAY WAYLAND_DISPLAY=$WD timeout 10 stdbuf -oL -eL "$WI" >"$HOME/hostinfo.out" 2>&1; wrc=$?
           { echo "WINFO-RC=$wrc"; head -n 6 "$HOME/hostinfo.out"; } | tr -cd '[:print:]\n' | cut -c1-200 | sed "s/^/::warning::/"
           set +e
           set +e
@@ -252,7 +252,7 @@ jobs:
           env -u LD_LIBRARY_PATH llvm-readelf -h "./$BIN" > "$HOME/elf.txt" 2>&1
           env -u LD_LIBRARY_PATH llvm-readelf -l "./$BIN" >> "$HOME/elf.txt" 2>&1
           env -u LD_LIBRARY_PATH llvm-readelf -d "./$BIN" >> "$HOME/elf.txt" 2>&1
-          env -u DISPLAY -u LD_LIBRARY_PATH WAYLAND_DISPLAY=wayland-ci timeout 30 gdb -q -batch -ex "set pagination off" -ex "set confirm off" -ex "set environment LD_LIBRARY_PATH $ROOT/lib:$ROOT/usr/lib" -ex run -ex "bt 25" -ex "info registers" -ex "x/8i \$pc" -ex "info proc mappings" -ex "info sharedlibrary" --args $LOADER "./$BIN" >"$HOME/gdb.out" 2>&1 < /dev/null
+          env -u DISPLAY -u LD_LIBRARY_PATH WAYLAND_DISPLAY=$WD timeout 30 gdb -q -batch -ex "set pagination off" -ex "set confirm off" -ex "set environment LD_LIBRARY_PATH $ROOT/lib:$ROOT/usr/lib" -ex run -ex "bt 25" -ex "info registers" -ex "x/8i \$pc" -ex "info proc mappings" -ex "info sharedlibrary" --args $LOADER "./$BIN" >"$HOME/gdb.out" 2>&1 < /dev/null
           set -e
           pkill -f "$BIN" 2>/dev/null || true
           if grep -q "SIGSEGV" "$HOME/gdb.out"; then
@@ -261,7 +261,7 @@ jobs:
           fi
           echo "::notice::gdb run finished without SIGSEGV"
           set +e
-          env -u DISPLAY WAYLAND_DISPLAY=wayland-ci WAYLAND_DEBUG=client timeout 6 setarch "$(uname -m)" -R $LOADER "./$BIN" >"$HOME/setarch.out" 2>&1
+          env -u DISPLAY WAYLAND_DISPLAY=$WD WAYLAND_DEBUG=client timeout 6 setarch "$(uname -m)" -R $LOADER "./$BIN" >"$HOME/setarch.out" 2>&1
           rcA=$?
           set -e
           pkill -f "$BIN" 2>/dev/null || true
@@ -271,7 +271,7 @@ jobs:
             echo "::warning::setarch -R probe rc=$rcA (also crashes without ASLR)"
           fi
           set +e
-          env -u DISPLAY WAYLAND_DISPLAY=wayland-ci timeout 15 strace -f -qq -o "$HOME/strace.out" $LOADER "./$BIN" >"$HOME/strace-app.out" 2>&1
+          env -u DISPLAY WAYLAND_DISPLAY=$WD timeout 15 strace -f -qq -o "$HOME/strace.out" $LOADER "./$BIN" >"$HOME/strace-app.out" 2>&1
           set -e
           pkill -f "$BIN" 2>/dev/null || true
           if grep -q SIGSEGV "$HOME/strace.out" 2>/dev/null; then
@@ -279,7 +279,7 @@ jobs:
             exit 1
           fi
           set +e
-          env -u DISPLAY WAYLAND_DISPLAY=wayland-ci timeout 3 stdbuf -oL -eL $LOADER "./$BIN" >"$HOME/wayland.out" 2>"$HOME/wayland.log"
+          env -u DISPLAY WAYLAND_DISPLAY=$WD timeout 3 stdbuf -oL -eL $LOADER "./$BIN" >"$HOME/wayland.out" 2>"$HOME/wayland.log"
           rc=$?
           set -e
           kill "$WPID" 2>/dev/null || true
