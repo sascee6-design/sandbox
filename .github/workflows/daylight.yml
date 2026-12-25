@@ -144,6 +144,7 @@ jobs:
           weston --backend=headless --renderer=pixman --no-config --socket=wayland-ci >"$HOME/weston.log" 2>&1 &
           WPID=$!
           for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
+          if [ ! -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then { echo "::error::weston socket missing"; tail -n 25 "$HOME/weston.log"; } | cut -c1-240 | sed "s/^/::error::/"; exit 1; fi
           set +e
           env -u DISPLAY WAYLAND_DISPLAY=wayland-ci timeout 15 $QEMU -strace -L "$ROOT" "./$BIN" >"$HOME/qstrace.out" 2>&1
           set -e
@@ -229,6 +230,7 @@ jobs:
           weston --backend=headless --renderer=pixman --no-config --socket=wayland-ci >"$HOME/weston.log" 2>&1 &
           WPID=$!
           for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
+          if [ ! -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then { echo "::error::weston socket missing"; tail -n 25 "$HOME/weston.log"; } | cut -c1-240 | sed "s/^/::error::/"; exit 1; fi
           set +e
           set +e
           E=$(env -u LD_LIBRARY_PATH llvm-readelf -h "./$BIN" | awk '/Entry point/{print $NF}')
