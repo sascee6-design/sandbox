@@ -104,7 +104,7 @@ jobs:
           sudo apt-get install --yes qemu-user-static || sudo apt-get install --yes qemu-user || { echo "::error::apt-get install qemu failed"; exit 100; }
           mkdir -p "$HOME/alpine"
           curl -fsSL https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/aarch64/latest-releases.yaml -o "$HOME/alpine/latest.yaml" || { echo "::error::latest-releases.yaml fetch failed"; exit 1; }
-          mini=$(sed -n 's/^file: \(alpine-minirootfs-[0-9.]*-aarch64\.tar\.gz\)$/\1/p' "$HOME/alpine/latest.yaml" | head -n 1)
+          mini=$(grep -o 'alpine-minirootfs-[0-9.]*-aarch64\.tar\.gz' "$HOME/alpine/latest.yaml" | head -n 1)
           if [ -z "$mini" ]; then echo "::error::minirootfs name not found"; head -40 "$HOME/alpine/latest.yaml" | sed 's/^/::error::/'; exit 1; fi
           curl -fL -o "$HOME/alpine/mini.tar.gz" "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/aarch64/$mini" || { echo "::error::minirootfs download failed"; exit 1; }
           mkdir -p "$HOME/alpine-root"
@@ -178,7 +178,7 @@ jobs:
           sudo apt-get install --yes weston xvfb xauth xkb-data musl libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libvulkan-dev mesa-common-dev || { echo "::error::apt-get install failed"; exit 100; }
           mkdir -p "$HOME/alpine"
           curl -fsSL https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/latest-releases.yaml -o "$HOME/alpine/latest.yaml" || { echo "::error::latest-releases.yaml fetch failed"; exit 1; }
-          mini=$(sed -n 's/^file: \(alpine-minirootfs-[0-9.]*-x86_64\.tar\.gz\)$/\1/p' "$HOME/alpine/latest.yaml" | head -n 1)
+          mini=$(grep -o 'alpine-minirootfs-[0-9.]*-x86_64\.tar\.gz' "$HOME/alpine/latest.yaml" | head -n 1)
           if [ -z "$mini" ]; then echo "::error::minirootfs name not found"; head -40 "$HOME/alpine/latest.yaml" | sed 's/^/::error::/'; exit 1; fi
           curl -fL -o "$HOME/alpine/mini.tar.gz" "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/$mini" || { echo "::error::minirootfs download failed"; exit 1; }
           mkdir -p "$HOME/alpine-root"
