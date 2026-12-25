@@ -237,7 +237,8 @@ jobs:
           env -u WAYLAND_DISPLAY xvfb-run -a timeout 8 $LOADER "./$BIN" >"$HOME/x11probe.out" 2>&1 || true
           { echo "X11PROBE:"; tr -cd '[:print:]\n' < "$HOME/x11probe.out" | tail -n 8; } | cut -c1-200 | sed "s/^/::warning::/"
           WI=$(command -v wayland-info || echo /usr/bin/wayland-info); ls -la "$WI" 2>&1 | head -n 1 | sed "s/^/::warning::WI /"
-          env -u DISPLAY WAYLAND_DISPLAY=$WD wrc=0; timeout 10 stdbuf -oL -eL "$WI" >"$HOME/hostinfo.out" 2>&1 || wrc=$?
+          echo "WD=[$WD] XDG=[$XDG_RUNTIME_DIR]" | sed "s/^/::warning::/"; ls -la "$XDG_RUNTIME_DIR" 2>&1 | head -n 8 | sed "s/^/::warning::/"
+          wrc=0; env -u DISPLAY WAYLAND_DISPLAY=$WD timeout 10 stdbuf -oL -eL "$WI" >"$HOME/hostinfo.out" 2>&1 || wrc=$?
           { echo "WINFO-RC=$wrc"; head -n 6 "$HOME/hostinfo.out"; } | tr -cd '[:print:]\n' | cut -c1-200 | sed "s/^/::warning::/"
           set +e
           set +e
