@@ -111,7 +111,7 @@ jobs:
           tar -xzf "$HOME/alpine/mini.tar.gz" -C "$HOME/alpine-root" || { echo "::error::minirootfs extract failed"; exit 1; }
           apk="$HOME/alpine-root/sbin/apk"
           "$apk" --version >/dev/null 2>&1 || apk="$HOME/alpine-root/lib/ld-musl-aarch64.so.1 $HOME/alpine-root/sbin/apk"
-          $apk --arch aarch64 --root "$HOME/alpine-root" --initdb --allow-untrusted --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/main --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/community add musl libgcc wayland-libs-client libxkbcommon xkeyboard-config libx11 libxcursor libxrandr libxi vulkan-loader mesa-vulkan-swrast mesa-gl mesa-egl mesa-dri-gallium || { echo "::error::apk add failed"; exit 1; }
+          $apk --arch aarch64 --root "$HOME/alpine-root" --initdb --allow-untrusted --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/main --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/community add musl libgcc wayland-libs-client libxkbcommon xkeyboard-config libx11 libxcursor libxrandr libxi vulkan-loader mesa-vulkan-swrast mesa-gl mesa-egl mesa-dri-gallium >"$HOME/apk.log" 2>&1 || { echo "::error::apk add failed arch=aarch64"; head -5 "$HOME/alpine-root/sbin/apk" 2>/dev/null | sed 's/^/::error::hdr /'; tail -40 "$HOME/apk.log" | sed 's/^/::error::/'; exit 1; }
           ln -sf libgcc_s.so.1 "$HOME/alpine-root/usr/lib/libgcc_s.so"
           curl -fL --retry 5 --retry-delay 2 -o "$HOME/llvm.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/LLVM-23.1.8-Linux-X64.tar.xz || { echo "::error::llvm download failed"; exit 1; }
           mkdir -p "$HOME/llvm"
@@ -185,7 +185,7 @@ jobs:
           tar -xzf "$HOME/alpine/mini.tar.gz" -C "$HOME/alpine-root" || { echo "::error::minirootfs extract failed"; exit 1; }
           apk="$HOME/alpine-root/sbin/apk"
           "$apk" --version >/dev/null 2>&1 || apk="$HOME/alpine-root/lib/ld-musl-x86_64.so.1 $HOME/alpine-root/sbin/apk"
-          $apk --arch x86_64 --root "$HOME/alpine-root" --initdb --allow-untrusted --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/main --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/community add musl libgcc wayland-libs-client libxkbcommon xkeyboard-config libx11 libxcursor libxrandr libxi vulkan-loader mesa-vulkan-swrast mesa-gl mesa-egl mesa-dri-gallium || { echo "::error::apk add failed"; exit 1; }
+          $apk --arch x86_64 --root "$HOME/alpine-root" --initdb --allow-untrusted --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/main --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/community add musl libgcc wayland-libs-client libxkbcommon xkeyboard-config libx11 libxcursor libxrandr libxi vulkan-loader mesa-vulkan-swrast mesa-gl mesa-egl mesa-dri-gallium >"$HOME/apk.log" 2>&1 || { echo "::error::apk add failed arch=x86_64"; head -5 "$HOME/alpine-root/sbin/apk" 2>/dev/null | sed 's/^/::error::hdr /'; tail -40 "$HOME/apk.log" | sed 's/^/::error::/'; exit 1; }
           ln -sf libgcc_s.so.1 "$HOME/alpine-root/usr/lib/libgcc_s.so"
           curl -fL --retry 5 --retry-delay 2 -o "$HOME/llvm.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/LLVM-23.1.8-Linux-X64.tar.xz || { echo "::error::llvm download failed"; exit 1; }
           mkdir -p "$HOME/llvm"
