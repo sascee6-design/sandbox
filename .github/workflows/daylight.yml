@@ -145,12 +145,20 @@ jobs:
           WPID=$!
           for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
           set +e
+          env -u DISPLAY WAYLAND_DISPLAY=wayland-ci timeout 15 $QEMU -strace -L "$ROOT" "./$BIN" >"$HOME/qstrace.out" 2>&1
+          set -e
+          pkill -f "$BIN" 2>/dev/null || true
+          if grep -qE "uncaught target signal 11|SIGSEGV" "$HOME/qstrace.out" 2>/dev/null; then
+            { echo "::error::qemu-strace caught SIGSEGV"; tail -70 "$HOME/qstrace.out"; } | sed 's/^/::error::/'
+            exit 1
+          fi
+          set +e
           env -u DISPLAY WAYLAND_DISPLAY=wayland-ci timeout 3 $QEMU -L "$ROOT" "./$BIN" >"$HOME/wayland.out" 2>"$HOME/wayland.log"
           rc=$?
           set -e
           kill "$WPID" 2>/dev/null || true
           if [ "$rc" -ne 124 ]; then
-            { echo "::error::wayland launch rc=$rc"; echo "app stdout:"; tail -40 "$HOME/wayland.out" 2>/dev/null; echo "app stderr:"; tail -20 "$HOME/wayland.log"; echo "weston:"; tail -20 "$HOME/weston.log"; } | sed 's/^/::error::/'
+            { echo "::error::wayland launch rc=$rc"; echo "qstrace:"; tail -60 "$HOME/qstrace.out" 2>/dev/null; echo "app stdout:"; tail -40 "$HOME/wayland.out" 2>/dev/null; echo "app stderr:"; tail -20 "$HOME/wayland.log"; echo "weston:"; tail -20 "$HOME/weston.log"; } | sed 's/^/::error::/'
             exit 1
           fi
           set +e
@@ -226,12 +234,20 @@ jobs:
             exit 1
           fi
           set +e
+          env -u DISPLAY WAYLAND_DISPLAY=wayland-ci timeout 15 strace -f -qq -o "$HOME/strace.out" stdbuf -oL "./$BIN" >"$HOME/strace-app.out" 2>&1
+          set -e
+          pkill -f "$BIN" 2>/dev/null || true
+          if grep -q SIGSEGV "$HOME/strace.out" 2>/dev/null; then
+            { echo "::error::strace caught SIGSEGV"; tail -70 "$HOME/strace.out"; } | sed 's/^/::error::/'
+            exit 1
+          fi
+          set +e
           env -u DISPLAY WAYLAND_DISPLAY=wayland-ci timeout 3 stdbuf -oL -eL "./$BIN" >"$HOME/wayland.out" 2>"$HOME/wayland.log"
           rc=$?
           set -e
           kill "$WPID" 2>/dev/null || true
           if [ "$rc" -ne 124 ]; then
-            { echo "::error::wayland launch rc=$rc"; echo "app stdout:"; tail -40 "$HOME/wayland.out" 2>/dev/null; echo "app stderr:"; tail -20 "$HOME/wayland.log"; echo "weston:"; tail -20 "$HOME/weston.log"; } | sed 's/^/::error::/'
+            { echo "::error::wayland launch rc=$rc"; echo "gdb:"; tail -50 "$HOME/gdb.out" 2>/dev/null; echo "strace:"; tail -50 "$HOME/strace.out" 2>/dev/null; echo "app stdout:"; tail -40 "$HOME/wayland.out" 2>/dev/null; echo "app stderr:"; tail -20 "$HOME/wayland.log"; echo "weston:"; tail -20 "$HOME/weston.log"; } | sed 's/^/::error::/'
             exit 1
           fi
           set +e
