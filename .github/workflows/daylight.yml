@@ -227,6 +227,11 @@ jobs:
           for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
           set +e
           set +e
+          E=$(llvm-readelf -h "./$BIN" | awk '/Entry point/{print $NF}')
+          llvm-readelf -d "./$BIN" > "$HOME/dyn.txt" 2>&1
+          llvm-readelf -r "./$BIN" | grep -E "JUMP_SLOT|libc_start" >> "$HOME/dyn.txt" 2>&1
+          llvm-readelf --dyn-syms "./$BIN" | grep -E "libc_start|__libc" >> "$HOME/dyn.txt" 2>&1
+          llvm-objdump -d --start-address=$E --stop-address=$((E+0xE0)) "./$BIN" >> "$HOME/dyn.txt" 2>&1
           llvm-readelf -h "./$BIN" > "$HOME/elf.txt" 2>&1
           llvm-readelf -l "./$BIN" >> "$HOME/elf.txt" 2>&1
           llvm-readelf -d "./$BIN" >> "$HOME/elf.txt" 2>&1
@@ -234,7 +239,7 @@ jobs:
           set -e
           pkill -f "$BIN" 2>/dev/null || true
           if grep -q "SIGSEGV" "$HOME/gdb.out"; then
-            { echo "ELF:"; grep -E "Entry point|NEEDED|INTERP|Type:" "$HOME/elf.txt"; echo "GDB:"; grep -E "SIGSEGV|^#[0-9]|^(rax|rbx|rcx|rdx|rsp|rbp|rsi|rdi|rip) |=>|7ffff6|7ffff7[0-3]|ld-musl|alpine-root.*\.so" "$HOME/gdb.out" | head -c 5000; } | tr '\n' '|' | head -c 6000 | sed 's/^/::error::/'
+            { echo "ELF:"; grep -E "Entry point|NEEDED|Type:" "$HOME/elf.txt"; echo "DYN:"; head -c 3500 "$HOME/dyn.txt"; echo "GDB:"; grep -E "SIGSEGV|^#[0-9]|^(rax|rbx|rcx|rdx|rsp|rbp|rsi|rdi|rip) |=>|7ffff6|7ffff7[0-3]" "$HOME/gdb.out" | head -c 2000; } | tr '\n' '|' | head -c 7500 | sed 's/^/::error::/'
             exit 1
           fi
           echo "::notice::gdb run finished without SIGSEGV"
