@@ -144,7 +144,7 @@ jobs:
           export XDG_RUNTIME_DIR=/tmp/xdg
           mkdir -p "$XDG_RUNTIME_DIR"
           chmod 700 "$XDG_RUNTIME_DIR"
-          weston --backend=headless --renderer=pixman --no-config --shell=kiosk --socket=wayland-ci >"$HOME/weston.log" 2>&1 &
+          weston --backend=headless --renderer=pixman --no-config --shell=kiosk --socket=wayland-ci --debug >"$HOME/weston.log" 2>&1 &
           WPID=$!
           for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
           if [ ! -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then { echo "::error::weston socket missing"; tail -n 25 "$HOME/weston.log"; } | cut -c1-240 | sed "s/^/::error::/"; exit 1; fi
@@ -175,7 +175,7 @@ jobs:
           fi
       - if: failure()
         run: |
-          { echo "WL-DEBUG:"; grep -h -E "wl_|error" "$HOME/setarch.out" 2>/dev/null | tail -n 8; grep -ohE "WaylandError\(.{0,220}|Io error.{0,60}|panicked at .{0,90}" "$HOME"/*.out "$HOME"/*.log 2>/dev/null | head -n 6; echo "WESTON-TAIL:"; tail -n 8 "$HOME/weston.log" 2>/dev/null; echo "QEMU-TAIL:"; tail -n 8 "$HOME/qstrace.out" 2>/dev/null; echo "WAYLAND-LOG-TAIL:"; tail -n 6 "$HOME/wayland.log" 2>/dev/null; grep -hE "panicked|SIG[A-Z0-9]+ |rc=|Segmentation|abort" "$HOME"/*.out "$HOME"/*.log 2>/dev/null | grep -v -E "apk|mesa|Node.js|rt_sig|sigaction" | tail -n 8; } | cut -c1-200 | sed 's/^/::error::/' || true
+          { echo "WL-DEBUG:"; grep -h -E "wl_|error" "$HOME/setarch.out" 2>/dev/null | tail -n 8; echo "WESTON-ERR:"; grep -hiE "error|fail|warn|reset|closed|disconnect" "$HOME/weston.log" 2>/dev/null | tail -n 10; grep -ohE "WaylandError\(.{0,220}|Io error.{0,60}|panicked at .{0,90}" "$HOME"/*.out "$HOME"/*.log 2>/dev/null | head -n 6; echo "WESTON-TAIL:"; tail -n 8 "$HOME/weston.log" 2>/dev/null; echo "QEMU-TAIL:"; tail -n 8 "$HOME/qstrace.out" 2>/dev/null; echo "WAYLAND-LOG-TAIL:"; tail -n 6 "$HOME/wayland.log" 2>/dev/null; grep -hE "panicked|SIG[A-Z0-9]+ |rc=|Segmentation|abort" "$HOME"/*.out "$HOME"/*.log 2>/dev/null | grep -v -E "apk|mesa|Node.js|rt_sig|sigaction" | tail -n 8; } | tr -cd '[:print:]\n' | cut -c1-200 | sed 's/^/::error::/' || true
       - uses: actions/upload-artifact@v4
         with:
           name: AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -230,7 +230,7 @@ jobs:
           export XDG_RUNTIME_DIR=/tmp/xdg
           mkdir -p "$XDG_RUNTIME_DIR"
           chmod 700 "$XDG_RUNTIME_DIR"
-          weston --backend=headless --renderer=pixman --no-config --shell=kiosk --socket=wayland-ci >"$HOME/weston.log" 2>&1 &
+          weston --backend=headless --renderer=pixman --no-config --shell=kiosk --socket=wayland-ci --debug >"$HOME/weston.log" 2>&1 &
           WPID=$!
           for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
           if [ ! -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then { echo "::error::weston socket missing"; tail -n 25 "$HOME/weston.log"; } | cut -c1-240 | sed "s/^/::error::/"; exit 1; fi
@@ -292,7 +292,7 @@ jobs:
           fi
       - if: failure()
         run: |
-          { echo "WL-DEBUG:"; grep -h -E "wl_|error" "$HOME/setarch.out" 2>/dev/null | tail -n 8; grep -ohE "WaylandError\(.{0,220}|Io error.{0,60}|panicked at .{0,90}" "$HOME"/*.out "$HOME"/*.log 2>/dev/null | head -n 6; echo "WESTON-TAIL:"; tail -n 8 "$HOME/weston.log" 2>/dev/null; echo "QEMU-TAIL:"; tail -n 8 "$HOME/qstrace.out" 2>/dev/null; echo "WAYLAND-LOG-TAIL:"; tail -n 6 "$HOME/wayland.log" 2>/dev/null; grep -hE "panicked|SIG[A-Z0-9]+ |rc=|Segmentation|abort" "$HOME"/*.out "$HOME"/*.log 2>/dev/null | grep -v -E "apk|mesa|Node.js|rt_sig|sigaction" | tail -n 8; } | cut -c1-200 | sed 's/^/::error::/' || true
+          { echo "WL-DEBUG:"; grep -h -E "wl_|error" "$HOME/setarch.out" 2>/dev/null | tail -n 8; echo "WESTON-ERR:"; grep -hiE "error|fail|warn|reset|closed|disconnect" "$HOME/weston.log" 2>/dev/null | tail -n 10; grep -ohE "WaylandError\(.{0,220}|Io error.{0,60}|panicked at .{0,90}" "$HOME"/*.out "$HOME"/*.log 2>/dev/null | head -n 6; echo "WESTON-TAIL:"; tail -n 8 "$HOME/weston.log" 2>/dev/null; echo "QEMU-TAIL:"; tail -n 8 "$HOME/qstrace.out" 2>/dev/null; echo "WAYLAND-LOG-TAIL:"; tail -n 6 "$HOME/wayland.log" 2>/dev/null; grep -hE "panicked|SIG[A-Z0-9]+ |rc=|Segmentation|abort" "$HOME"/*.out "$HOME"/*.log 2>/dev/null | grep -v -E "apk|mesa|Node.js|rt_sig|sigaction" | tail -n 8; } | tr -cd '[:print:]\n' | cut -c1-200 | sed 's/^/::error::/' || true
       - uses: actions/upload-artifact@v4
         with:
           name: x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
