@@ -99,22 +99,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          sudo apt-get update
-          sudo apt-get install --yes weston xvfb xauth qemu-user-static xkb-data libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libvulkan-dev mesa-common-dev
+          sudo apt-get update || { echo "::error::apt-get update failed"; exit 100; }
+          sudo apt-get install --yes weston xvfb xauth xkb-data libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libvulkan-dev mesa-common-dev || { echo "::error::apt-get install gui failed"; exit 100; }
+          sudo apt-get install --yes qemu-user-static || sudo apt-get install --yes qemu-user || { echo "::error::apt-get install qemu failed"; exit 100; }
           mkdir -p "$HOME/alpine"
-          curl -fsSL https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/aarch64/latest-releases.yaml -o "$HOME/alpine/latest.yaml"
+          curl -fsSL https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/aarch64/latest-releases.yaml -o "$HOME/alpine/latest.yaml" || { echo "::error::latest-releases.yaml fetch failed"; exit 1; }
           mini=$(sed -n 's/^file: \(alpine-minirootfs-[0-9.]*-aarch64\.tar\.gz\)$/\1/p' "$HOME/alpine/latest.yaml" | head -n 1)
-          test -n "$mini"
-          curl -fL -o "$HOME/alpine/mini.tar.gz" "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/aarch64/$mini"
+          if [ -z "$mini" ]; then echo "::error::minirootfs name not found"; head -40 "$HOME/alpine/latest.yaml" | sed 's/^/::error::/'; exit 1; fi
+          curl -fL -o "$HOME/alpine/mini.tar.gz" "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/aarch64/$mini" || { echo "::error::minirootfs download failed"; exit 1; }
           mkdir -p "$HOME/alpine-root"
-          tar -xzf "$HOME/alpine/mini.tar.gz" -C "$HOME/alpine-root"
+          tar -xzf "$HOME/alpine/mini.tar.gz" -C "$HOME/alpine-root" || { echo "::error::minirootfs extract failed"; exit 1; }
           apk="$HOME/alpine-root/sbin/apk"
           "$apk" --version >/dev/null 2>&1 || apk="$HOME/alpine-root/lib/ld-musl-aarch64.so.1 $HOME/alpine-root/sbin/apk"
-          $apk --arch aarch64 --root "$HOME/alpine-root" --initdb --allow-untrusted --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/main --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/community add musl libgcc wayland-libs-client libxkbcommon xkeyboard-config libx11 libxcursor libxrandr libxi vulkan-loader mesa-vulkan-swrast mesa-gl mesa-egl mesa-dri-gallium
+          $apk --arch aarch64 --root "$HOME/alpine-root" --initdb --allow-untrusted --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/main --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/community add musl libgcc wayland-libs-client libxkbcommon xkeyboard-config libx11 libxcursor libxrandr libxi vulkan-loader mesa-vulkan-swrast mesa-gl mesa-egl mesa-dri-gallium || { echo "::error::apk add failed"; exit 1; }
           ln -sf libgcc_s.so.1 "$HOME/alpine-root/usr/lib/libgcc_s.so"
-          curl -fL --retry 5 --retry-delay 2 -o "$HOME/llvm.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/LLVM-23.1.8-Linux-X64.tar.xz
+          curl -fL --retry 5 --retry-delay 2 -o "$HOME/llvm.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/LLVM-23.1.8-Linux-X64.tar.xz || { echo "::error::llvm download failed"; exit 1; }
           mkdir -p "$HOME/llvm"
-          tar -xJf "$HOME/llvm.tar.xz" -C "$HOME/llvm" --strip-components=1
+          tar -xJf "$HOME/llvm.tar.xz" -C "$HOME/llvm" --strip-components=1 || { echo "::error::llvm extract failed"; exit 1; }
           echo "$HOME/llvm/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add aarch64-unknown-linux-musl && cargo generate-lockfile
       - run: |
@@ -130,6 +131,7 @@ jobs:
       - run: |
           ROOT="$HOME/alpine-root"
           BIN=AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
+          QEMU=$(command -v qemu-aarch64-static || command -v qemu-aarch64)
           test -d "$ROOT/usr/share/vulkan/icd.d"
           mkdir -p "$HOME/icd"
           for j in "$ROOT"/usr/share/vulkan/icd.d/*.json; do sed "s|\"/usr/lib/|\"$ROOT/usr/lib/|g" "$j" > "$HOME/icd/$(basename "$j")"; done
@@ -143,7 +145,7 @@ jobs:
           WPID=$!
           for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
           set +e
-          env -u DISPLAY WAYLAND_DISPLAY=wayland-ci timeout 3 qemu-aarch64-static -L "$ROOT" "./$BIN" 2>"$HOME/wayland.log"
+          env -u DISPLAY WAYLAND_DISPLAY=wayland-ci timeout 3 $QEMU -L "$ROOT" "./$BIN" 2>"$HOME/wayland.log"
           rc=$?
           set -e
           kill "$WPID" 2>/dev/null || true
@@ -152,7 +154,7 @@ jobs:
             exit 1
           fi
           set +e
-          xvfb-run -a timeout 3 qemu-aarch64-static -L "$ROOT" "./$BIN" 2>"$HOME/x11.log"
+          xvfb-run -a timeout 3 $QEMU -L "$ROOT" "./$BIN" 2>"$HOME/x11.log"
           rc=$?
           set -e
           if [ "$rc" -ne 124 ]; then
@@ -172,22 +174,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          sudo apt-get update
-          sudo apt-get install --yes weston xvfb xauth xkb-data musl libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libvulkan-dev mesa-common-dev
+          sudo apt-get update || { echo "::error::apt-get update failed"; exit 100; }
+          sudo apt-get install --yes weston xvfb xauth xkb-data musl libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libvulkan-dev mesa-common-dev || { echo "::error::apt-get install failed"; exit 100; }
           mkdir -p "$HOME/alpine"
-          curl -fsSL https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/latest-releases.yaml -o "$HOME/alpine/latest.yaml"
+          curl -fsSL https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/latest-releases.yaml -o "$HOME/alpine/latest.yaml" || { echo "::error::latest-releases.yaml fetch failed"; exit 1; }
           mini=$(sed -n 's/^file: \(alpine-minirootfs-[0-9.]*-x86_64\.tar\.gz\)$/\1/p' "$HOME/alpine/latest.yaml" | head -n 1)
-          test -n "$mini"
-          curl -fL -o "$HOME/alpine/mini.tar.gz" "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/$mini"
+          if [ -z "$mini" ]; then echo "::error::minirootfs name not found"; head -40 "$HOME/alpine/latest.yaml" | sed 's/^/::error::/'; exit 1; fi
+          curl -fL -o "$HOME/alpine/mini.tar.gz" "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/$mini" || { echo "::error::minirootfs download failed"; exit 1; }
           mkdir -p "$HOME/alpine-root"
-          tar -xzf "$HOME/alpine/mini.tar.gz" -C "$HOME/alpine-root"
+          tar -xzf "$HOME/alpine/mini.tar.gz" -C "$HOME/alpine-root" || { echo "::error::minirootfs extract failed"; exit 1; }
           apk="$HOME/alpine-root/sbin/apk"
           "$apk" --version >/dev/null 2>&1 || apk="$HOME/alpine-root/lib/ld-musl-x86_64.so.1 $HOME/alpine-root/sbin/apk"
-          $apk --arch x86_64 --root "$HOME/alpine-root" --initdb --allow-untrusted --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/main --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/community add musl libgcc wayland-libs-client libxkbcommon xkeyboard-config libx11 libxcursor libxrandr libxi vulkan-loader mesa-vulkan-swrast mesa-gl mesa-egl mesa-dri-gallium
+          $apk --arch x86_64 --root "$HOME/alpine-root" --initdb --allow-untrusted --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/main --repository https://dl-cdn.alpinelinux.org/alpine/v3.22/community add musl libgcc wayland-libs-client libxkbcommon xkeyboard-config libx11 libxcursor libxrandr libxi vulkan-loader mesa-vulkan-swrast mesa-gl mesa-egl mesa-dri-gallium || { echo "::error::apk add failed"; exit 1; }
           ln -sf libgcc_s.so.1 "$HOME/alpine-root/usr/lib/libgcc_s.so"
-          curl -fL --retry 5 --retry-delay 2 -o "$HOME/llvm.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/LLVM-23.1.8-Linux-X64.tar.xz
+          curl -fL --retry 5 --retry-delay 2 -o "$HOME/llvm.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/LLVM-23.1.8-Linux-X64.tar.xz || { echo "::error::llvm download failed"; exit 1; }
           mkdir -p "$HOME/llvm"
-          tar -xJf "$HOME/llvm.tar.xz" -C "$HOME/llvm" --strip-components=1
+          tar -xJf "$HOME/llvm.tar.xz" -C "$HOME/llvm" --strip-components=1 || { echo "::error::llvm extract failed"; exit 1; }
           echo "$HOME/llvm/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install nightly --profile minimal && rustup default nightly && rustup target add x86_64-unknown-linux-musl && cargo generate-lockfile
       - run: |
