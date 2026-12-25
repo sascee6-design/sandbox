@@ -99,8 +99,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          sudo apt-get update || { echo "::error::apt-get update failed"; exit 100; }
-          sudo apt-get install --yes weston xvfb xauth xkb-data libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libvulkan-dev mesa-common-dev || { echo "::error::apt-get install gui failed"; exit 100; }
+          sudo dpkg --add-architecture arm64 && sudo apt-get update || { echo "::error::apt-get update failed"; exit 100; }
+          sudo apt-get install --yes weston xvfb xauth xkb-data musl-dev:arm64 libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libvulkan-dev mesa-common-dev || { echo "::error::apt-get install gui failed"; exit 100; }
           sudo apt-get install --yes qemu-user-static || sudo apt-get install --yes qemu-user || { echo "::error::apt-get install qemu failed"; exit 100; }
           mkdir -p "$HOME/alpine"
           curl -fsSL https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/aarch64/latest-releases.yaml -o "$HOME/alpine/latest.yaml" || { echo "::error::latest-releases.yaml fetch failed"; exit 1; }
@@ -122,11 +122,11 @@ jobs:
           ROOT="$HOME/alpine-root"
           mkdir -p /tmp/muslstub
           printf '!<arch>\n' > /tmp/muslstub/libdl.a
-          printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub -L%s/usr/lib -L%s/lib "$@"\n' "$ROOT" "$ROOT" > /tmp/muslstub/ld.lld
+          printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub -L%s/usr/lib -L%s/lib -L/usr/lib/aarch64-linux-musl "$@"\n' "$ROOT" "$ROOT" > /tmp/muslstub/ld.lld
           chmod +x /tmp/muslstub/ld.lld
           export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C target-feature=-crt-static -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2'
           set -o pipefail
-          cargo --config profile.release.incremental=false build --release --bin arxumbra-subsystem --target aarch64-unknown-linux-musl 2>&1 | tee /tmp/build.log || { { grep -m1 -A7 '^error' /tmp/build.log || tail -8 /tmp/build.log; } | head -8 | sed 's/^/::error::/'; exit 1; }
+          cargo --config profile.release.incremental=false build --release --bin arxumbra-subsystem --target aarch64-unknown-linux-musl 2>&1 | tee /tmp/build.log || { { grep -m1 -A7 '^error' /tmp/build.log || tail -8 /tmp/build.log; echo "wrapper:"; cat /tmp/muslstub/ld.lld; echo "root/lib:"; ls -la "$ROOT/lib" 2>&1 | head -15; echo "root/usr/lib (gcc):"; ls "$ROOT/usr/lib" 2>&1 | grep -E 'gcc|libc' | head -10; } | head -50 | sed 's/^/::error::/'; exit 1; }
       - run: llvm-strip --strip-unneeded target/aarch64-unknown-linux-musl/release/arxumbra-subsystem && cp target/aarch64-unknown-linux-musl/release/arxumbra-subsystem AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
       - run: |
           ROOT="$HOME/alpine-root"
@@ -175,7 +175,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           sudo apt-get update || { echo "::error::apt-get update failed"; exit 100; }
-          sudo apt-get install --yes weston xvfb xauth xkb-data musl libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libvulkan-dev mesa-common-dev || { echo "::error::apt-get install failed"; exit 100; }
+          sudo apt-get install --yes weston xvfb xauth xkb-data musl musl-dev libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libvulkan-dev mesa-common-dev || { echo "::error::apt-get install failed"; exit 100; }
           mkdir -p "$HOME/alpine"
           curl -fsSL https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/latest-releases.yaml -o "$HOME/alpine/latest.yaml" || { echo "::error::latest-releases.yaml fetch failed"; exit 1; }
           mini=$(grep -o 'alpine-minirootfs-[0-9.]*-x86_64\.tar\.gz' "$HOME/alpine/latest.yaml" | head -n 1)
@@ -196,11 +196,11 @@ jobs:
           ROOT="$HOME/alpine-root"
           mkdir -p /tmp/muslstub
           printf '!<arch>\n' > /tmp/muslstub/libdl.a
-          printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub -L%s/usr/lib -L%s/lib "$@"\n' "$ROOT" "$ROOT" > /tmp/muslstub/ld.lld
+          printf '#!/bin/sh\nexec ld.lld -L/tmp/muslstub -L%s/usr/lib -L%s/lib -L/usr/lib/x86_64-linux-musl "$@"\n' "$ROOT" "$ROOT" > /tmp/muslstub/ld.lld
           chmod +x /tmp/muslstub/ld.lld
           export RUSTFLAGS='-C opt-level=3 -C lto=fat -C embed-bitcode=yes -C codegen-units=1 -C panic=abort -C strip=symbols -C overflow-checks=off -C debuginfo=0 -C debug-assertions=off -C target-cpu=generic -C target-feature=-crt-static -C linker=/tmp/muslstub/ld.lld -C link-arg=--gc-sections -C link-arg=-O2'
           set -o pipefail
-          cargo --config profile.release.incremental=false build --release --bin arxumbra-subsystem --target x86_64-unknown-linux-musl 2>&1 | tee /tmp/build.log || { { grep -m1 -A7 '^error' /tmp/build.log || tail -8 /tmp/build.log; } | head -8 | sed 's/^/::error::/'; exit 1; }
+          cargo --config profile.release.incremental=false build --release --bin arxumbra-subsystem --target x86_64-unknown-linux-musl 2>&1 | tee /tmp/build.log || { { grep -m1 -A7 '^error' /tmp/build.log || tail -8 /tmp/build.log; echo "wrapper:"; cat /tmp/muslstub/ld.lld; echo "root/lib:"; ls -la "$ROOT/lib" 2>&1 | head -15; echo "root/usr/lib (gcc):"; ls "$ROOT/usr/lib" 2>&1 | grep -E 'gcc|libc' | head -10; } | head -50 | sed 's/^/::error::/'; exit 1; }
       - run: llvm-strip --strip-unneeded target/x86_64-unknown-linux-musl/release/arxumbra-subsystem && cp target/x86_64-unknown-linux-musl/release/arxumbra-subsystem x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
       - run: |
           ROOT="$HOME/alpine-root"
