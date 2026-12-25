@@ -145,20 +145,20 @@ jobs:
           WPID=$!
           for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
           set +e
-          env -u DISPLAY WAYLAND_DISPLAY=wayland-ci timeout 3 $QEMU -L "$ROOT" "./$BIN" 2>"$HOME/wayland.log"
+          env -u DISPLAY WAYLAND_DISPLAY=wayland-ci timeout 3 $QEMU -L "$ROOT" "./$BIN" >"$HOME/wayland.out" 2>"$HOME/wayland.log"
           rc=$?
           set -e
           kill "$WPID" 2>/dev/null || true
           if [ "$rc" -ne 124 ]; then
-            { echo "::error::wayland launch rc=$rc"; tail -30 "$HOME/wayland.log"; tail -20 "$HOME/weston.log"; } | sed 's/^/::error::/'
+            { echo "::error::wayland launch rc=$rc"; echo "app stdout:"; tail -40 "$HOME/wayland.out" 2>/dev/null; echo "app stderr:"; tail -20 "$HOME/wayland.log"; echo "weston:"; tail -20 "$HOME/weston.log"; } | sed 's/^/::error::/'
             exit 1
           fi
           set +e
-          xvfb-run -a timeout 3 $QEMU -L "$ROOT" "./$BIN" 2>"$HOME/x11.log"
+          xvfb-run -a timeout 3 $QEMU -L "$ROOT" "./$BIN" >"$HOME/x11.out" 2>"$HOME/x11.log"
           rc=$?
           set -e
           if [ "$rc" -ne 124 ]; then
-            { echo "::error::x11 launch rc=$rc"; tail -30 "$HOME/x11.log"; } | sed 's/^/::error::/'
+            { echo "::error::x11 launch rc=$rc"; echo "app stdout:"; tail -40 "$HOME/x11.out" 2>/dev/null; echo "app stderr:"; tail -20 "$HOME/x11.log"; } | sed 's/^/::error::/'
             exit 1
           fi
       - uses: actions/upload-artifact@v4
@@ -218,20 +218,20 @@ jobs:
           WPID=$!
           for i in $(seq 1 30); do if [ -S "$XDG_RUNTIME_DIR/wayland-ci" ]; then break; fi; sleep 1; done
           set +e
-          env -u DISPLAY WAYLAND_DISPLAY=wayland-ci timeout 3 "./$BIN" 2>"$HOME/wayland.log"
+          env -u DISPLAY WAYLAND_DISPLAY=wayland-ci timeout 3 "./$BIN" >"$HOME/wayland.out" 2>"$HOME/wayland.log"
           rc=$?
           set -e
           kill "$WPID" 2>/dev/null || true
           if [ "$rc" -ne 124 ]; then
-            { echo "::error::wayland launch rc=$rc"; tail -30 "$HOME/wayland.log"; tail -20 "$HOME/weston.log"; } | sed 's/^/::error::/'
+            { echo "::error::wayland launch rc=$rc"; echo "app stdout:"; tail -40 "$HOME/wayland.out" 2>/dev/null; echo "app stderr:"; tail -20 "$HOME/wayland.log"; echo "weston:"; tail -20 "$HOME/weston.log"; } | sed 's/^/::error::/'
             exit 1
           fi
           set +e
-          xvfb-run -a timeout 3 "./$BIN" 2>"$HOME/x11.log"
+          xvfb-run -a timeout 3 "./$BIN" >"$HOME/x11.out" 2>"$HOME/x11.log"
           rc=$?
           set -e
           if [ "$rc" -ne 124 ]; then
-            { echo "::error::x11 launch rc=$rc"; tail -30 "$HOME/x11.log"; } | sed 's/^/::error::/'
+            { echo "::error::x11 launch rc=$rc"; echo "app stdout:"; tail -40 "$HOME/x11.out" 2>/dev/null; echo "app stderr:"; tail -20 "$HOME/x11.log"; } | sed 's/^/::error::/'
             exit 1
           fi
       - uses: actions/upload-artifact@v4
