@@ -23,6 +23,8 @@ env:
   CARGO_PROFILE_RELEASE_INCREMENTAL: "false"
   HARD_RUSTFLAGS: >-
     -Zunstable-options
+    -Cpanic=immediate-abort
+    -Zlocation-detail=none
     -Cforce-frame-pointers=no
     -Cllvm-args=-enable-dfa-jump-thread
 
@@ -132,7 +134,7 @@ jobs:
           EOF
           timeout 120 node /tmp/smoke.mjs
           IM=$(command -v magick || command -v convert) || { sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick; IM=$(command -v convert); }
-          MAX=$("$IM" shot.png -format '%[fx:maxima]' info:)
+          MAX=$("$IM" shot.png -alpha off -format '%[fx:maxima]' info:)
           echo "brightest pixel: $MAX"
           test "$MAX" = 0
       - uses: actions/upload-artifact@v7
@@ -195,12 +197,18 @@ jobs:
             </application>
           </manifest>
           EOF
-          "$BT/aapt2" link -o base.apk --manifest apk/AndroidManifest.xml -I "$ANDROID_HOME/platforms/android-38.0-beta2/android.jar"
-          (cd apk && zip -q -0 -r ../base.apk lib)
-          "$BT/zipalign" -f -P 16 4 base.apk aligned.apk
           keytool -genkeypair -keystore sign.jks -storepass android -keypass android -alias k -keyalg RSA -keysize 2048 -validity 10000 -dname CN=Arxumbra
-          "$BT/apksigner" sign --ks sign.jks --ks-pass pass:android --ks-key-alias k --out AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk aligned.apk
-          "$BT/apksigner" verify AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
+          pack() {
+            "$BT/aapt2" link -o base.apk --manifest "$1" -I "$ANDROID_HOME/platforms/android-38.0-beta2/android.jar"
+            (cd apk && zip -q -0 -r ../base.apk lib)
+            "$BT/zipalign" -f -P 16 4 base.apk aligned.apk
+            "$BT/apksigner" sign --ks sign.jks --ks-pass pass:android --ks-key-alias k --out "$2" aligned.apk
+            "$BT/apksigner" verify "$2"
+          }
+          pack apk/AndroidManifest.xml AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
+          # Test-only twin with a white window background: a black screen then proves the app drew the frame.
+          sed 's/Theme.NoTitleBar.Fullscreen/Theme.Light.NoTitleBar.Fullscreen/' apk/AndroidManifest.xml > probe.xml
+          pack probe.xml probe.apk
       - name: Launch test (x86_64 emulator with arm64 translation)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -215,7 +223,7 @@ jobs:
           for i in $(seq 150); do [ "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
           sleep 15
           "$ADB" shell input keyevent 82
-          "$ADB" install AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
+          "$ADB" install probe.apk
           "$ADB" logcat -c
           "$ADB" shell am start -W -n com.arxumbra.daylight/android.app.NativeActivity
           sleep 45
@@ -223,7 +231,7 @@ jobs:
           "$ADB" shell pidof com.arxumbra.daylight || { grep -E -i 'arxumbra|fatal|panic|vulkan|wgpu|DEBUG' logcat.txt | tail -n 80; exit 1; }
           "$ADB" exec-out screencap -p > shot.png
           IM=$(command -v magick || command -v convert) || { sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick; IM=$(command -v convert); }
-          MAX=$("$IM" shot.png -gravity center -crop 50%x50%+0+0 -format '%[fx:maxima]' info:)
+          MAX=$("$IM" shot.png -alpha off -gravity center -crop 50%x50%+0+0 -format '%[fx:maxima]' info:)
           echo "brightest pixel: $MAX"
           if [ "$MAX" != 0 ]; then
             "$ADB" shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
@@ -291,12 +299,18 @@ jobs:
             </application>
           </manifest>
           EOF
-          "$BT/aapt2" link -o base.apk --manifest apk/AndroidManifest.xml -I "$ANDROID_HOME/platforms/android-38.0-beta2/android.jar"
-          (cd apk && zip -q -0 -r ../base.apk lib)
-          "$BT/zipalign" -f -P 16 4 base.apk aligned.apk
           keytool -genkeypair -keystore sign.jks -storepass android -keypass android -alias k -keyalg RSA -keysize 2048 -validity 10000 -dname CN=Arxumbra
-          "$BT/apksigner" sign --ks sign.jks --ks-pass pass:android --ks-key-alias k --out x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk aligned.apk
-          "$BT/apksigner" verify x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
+          pack() {
+            "$BT/aapt2" link -o base.apk --manifest "$1" -I "$ANDROID_HOME/platforms/android-38.0-beta2/android.jar"
+            (cd apk && zip -q -0 -r ../base.apk lib)
+            "$BT/zipalign" -f -P 16 4 base.apk aligned.apk
+            "$BT/apksigner" sign --ks sign.jks --ks-pass pass:android --ks-key-alias k --out "$2" aligned.apk
+            "$BT/apksigner" verify "$2"
+          }
+          pack apk/AndroidManifest.xml x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
+          # Test-only twin with a white window background: a black screen then proves the app drew the frame.
+          sed 's/Theme.NoTitleBar.Fullscreen/Theme.Light.NoTitleBar.Fullscreen/' apk/AndroidManifest.xml > probe.xml
+          pack probe.xml probe.apk
       - name: Launch test (x86_64 emulator)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -311,7 +325,7 @@ jobs:
           for i in $(seq 150); do [ "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
           sleep 15
           "$ADB" shell input keyevent 82
-          "$ADB" install x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
+          "$ADB" install probe.apk
           "$ADB" logcat -c
           "$ADB" shell am start -W -n com.arxumbra.daylight/android.app.NativeActivity
           sleep 45
@@ -319,7 +333,7 @@ jobs:
           "$ADB" shell pidof com.arxumbra.daylight || { grep -E -i 'arxumbra|fatal|panic|vulkan|wgpu|DEBUG' logcat.txt | tail -n 80; exit 1; }
           "$ADB" exec-out screencap -p > shot.png
           IM=$(command -v magick || command -v convert) || { sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick; IM=$(command -v convert); }
-          MAX=$("$IM" shot.png -gravity center -crop 50%x50%+0+0 -format '%[fx:maxima]' info:)
+          MAX=$("$IM" shot.png -alpha off -gravity center -crop 50%x50%+0+0 -format '%[fx:maxima]' info:)
           echo "brightest pixel: $MAX"
           if [ "$MAX" != 0 ]; then
             "$ADB" shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
@@ -624,6 +638,9 @@ jobs:
           }
           '@
           [Win]::SetProcessDPIAware() | Out-Null
+          # The hosted ARM64 image keeps the first-logon OOBE screen on top of the desktop.
+          Get-Process WWAHost, UserOOBEBroker, msoobe -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep 5
           $app = Start-Process -FilePath .\AArch64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.exe -PassThru -RedirectStandardError stderr.txt
           Start-Sleep 30
           $app.Refresh()
