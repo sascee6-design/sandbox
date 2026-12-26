@@ -225,7 +225,12 @@ jobs:
           IM=$(command -v magick || command -v convert) || { sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick; IM=$(command -v convert); }
           MAX=$("$IM" shot.png -gravity center -crop 50%x50%+0+0 -format '%[fx:maxima]' info:)
           echo "brightest pixel: $MAX"
-          test "$MAX" = 0 || { grep -E -i 'arxumbra|fatal|panic|vulkan|wgpu' logcat.txt | tail -n 80; exit 1; }
+          if [ "$MAX" != 0 ]; then
+            "$ADB" shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
+            grep -E -i 'arxumbra|fatal|panic|vulkan|wgpu|gfxstream|ANR in' logcat.txt | tail -n 60 | cut -c1-200
+            echo "SHOT $("$IM" shot.png -resize 240x240 -colors 16 png:- | base64 -w0)"
+            exit 1
+          fi
           "$ADB" emu kill
       - uses: actions/upload-artifact@v7
         with:
@@ -316,7 +321,12 @@ jobs:
           IM=$(command -v magick || command -v convert) || { sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick; IM=$(command -v convert); }
           MAX=$("$IM" shot.png -gravity center -crop 50%x50%+0+0 -format '%[fx:maxima]' info:)
           echo "brightest pixel: $MAX"
-          test "$MAX" = 0 || { grep -E -i 'arxumbra|fatal|panic|vulkan|wgpu' logcat.txt | tail -n 80; exit 1; }
+          if [ "$MAX" != 0 ]; then
+            "$ADB" shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
+            grep -E -i 'arxumbra|fatal|panic|vulkan|wgpu|gfxstream|ANR in' logcat.txt | tail -n 60 | cut -c1-200
+            echo "SHOT $("$IM" shot.png -resize 240x240 -colors 16 png:- | base64 -w0)"
+            exit 1
+          fi
           "$ADB" emu kill
       - uses: actions/upload-artifact@v7
         with:
@@ -601,7 +611,7 @@ jobs:
       - name: Launch test (window alive, client pixels black)
         shell: pwsh
         run: |
-          Add-Type -AssemblyName System.Drawing
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
           Add-Type @'
           using System;
           using System.Runtime.InteropServices;
@@ -630,6 +640,15 @@ jobs:
           "window '$($app.MainWindowTitle)' handle $($app.MainWindowHandle), foreground $([Win]::GetForegroundWindow()), client origin $($origin.X),$($origin.Y)"
           "sample colour: $($bitmap.GetPixel(32, 32))"
           Get-Content stderr.txt -ErrorAction SilentlyContinue
+          if ($lit) {
+            $size = [System.Windows.Forms.SystemInformation]::VirtualScreen.Size
+            $full = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+            [System.Drawing.Graphics]::FromImage($full).CopyFromScreen(0, 0, 0, 0, $size)
+            $small = New-Object System.Drawing.Bitmap $full, 320, ([int](320 * $size.Height / $size.Width))
+            $buffer = New-Object System.IO.MemoryStream
+            $small.Save($buffer, [System.Drawing.Imaging.ImageFormat]::Png)
+            "SHOT $([Convert]::ToBase64String($buffer.ToArray()))"
+          }
           Stop-Process -Id $app.Id
           "non-black pixels: $lit"
           if ($lit) { throw 'window is not black' }
@@ -674,7 +693,7 @@ jobs:
       - name: Launch test (window alive, client pixels black)
         shell: pwsh
         run: |
-          Add-Type -AssemblyName System.Drawing
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
           Add-Type @'
           using System;
           using System.Runtime.InteropServices;
@@ -703,6 +722,15 @@ jobs:
           "window '$($app.MainWindowTitle)' handle $($app.MainWindowHandle), foreground $([Win]::GetForegroundWindow()), client origin $($origin.X),$($origin.Y)"
           "sample colour: $($bitmap.GetPixel(32, 32))"
           Get-Content stderr.txt -ErrorAction SilentlyContinue
+          if ($lit) {
+            $size = [System.Windows.Forms.SystemInformation]::VirtualScreen.Size
+            $full = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+            [System.Drawing.Graphics]::FromImage($full).CopyFromScreen(0, 0, 0, 0, $size)
+            $small = New-Object System.Drawing.Bitmap $full, 320, ([int](320 * $size.Height / $size.Width))
+            $buffer = New-Object System.IO.MemoryStream
+            $small.Save($buffer, [System.Drawing.Imaging.ImageFormat]::Png)
+            "SHOT $([Convert]::ToBase64String($buffer.ToArray()))"
+          }
           Stop-Process -Id $app.Id
           "non-black pixels: $lit"
           if ($lit) { throw 'window is not black' }
