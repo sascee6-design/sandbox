@@ -4,77 +4,14 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
-[lib]
-name = "arxumbra_subsystem"
-path = "src/main.rs"
-crate-type = ["cdylib"]
-
-[[bin]]
-name = "arxumbra-subsystem"
-path = "src/main.rs"
-
 [dependencies]
 bevy = { git = "https://github.com/bevyengine/bevy", tag = "v0.20.1", default-features = false, features = [
   "std",
-  "async_executor",
-  "bevy_asset",
-  "bevy_window",
+  "web",
   "bevy_winit",
-  "bevy_render",
   "bevy_core_pipeline",
-  "bevy_camera",
-  "bevy_color",
-  "bevy_shader",
-  "bevy_image",
-  "bevy_ui",
-  "bevy_ui_render",
-  "multi_threaded",
+  "webgl2",
   "x11",
   "wayland",
-  "webgl2",
   "android-native-activity",
 ] }
-
-[profile.release]
-opt-level = 3
-lto = "fat"
-codegen-units = 1
-panic = "abort"
-strip = "symbols"
-overflow-checks = false
-debug = false
-debug-assertions = false
-incremental = false
-
-[package.metadata.android]
-package = "com.arxumbra.daylight"
-build_targets = ["aarch64-linux-android", "x86_64-linux-android"]
-use_aapt2 = true
-
-[package.metadata.android.sdk]
-min_sdk_version = 24
-target_sdk_version = 38
-
-[package.metadata.android.application]
-label = "Arxumbra Daylight"
-theme = "@android:style/Theme.NoTitleBar.Fullscreen"
-debuggable = false
-has_code = false
-allow_backup = false
-extract_native_libs = false
-uses_cleartext_traffic = false
-
-[[package.metadata.android.application.activity]]
-name = "android.app.NativeActivity"
-orientation = "sensorLandscape"
-exported = true
-resizeable_activity = true
-config_changes = "layoutDirection|locale|orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode"
-
-[[package.metadata.android.application.activity.meta_data]]
-name = "android.app.lib_name"
-value = "arxumbra_subsystem"
-
-[[package.metadata.android.application.activity.intent_filter]]
-actions = ["android.intent.action.MAIN"]
-categories = ["android.intent.category.LAUNCHER"]
