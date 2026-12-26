@@ -113,7 +113,7 @@ jobs:
           "$ADB" shell input keyevent 82
           command -v convert || { sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick; }
           HUNG=0
-          for n in $(seq 6); do
+          for n in $(seq 8); do
             "$ADB" uninstall com.arxumbra.daylight >/dev/null 2>&1 || true
             "$ADB" install probe.apk >/dev/null
             "$ADB" logcat -c
@@ -129,12 +129,13 @@ jobs:
               "$ADB" shell debuggerd -b "$PID" > bt.txt || true
               TC="$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin"
               SO=target/x86_64-linux-android/release/libarxumbra_subsystem.so
-              grep -E '^".*sysTid|^  #' bt.txt | while read -r line; do
+              head -c 600 bt.txt | cat -A | head -n 12
+              awk '/sysTid=/{keep = ($0 ~ /^"(android_main|ctrl-c|stdio)/)} keep' bt.txt | while read -r line; do
                 case "$line" in
-                  *arxumbra_subsystem*|*base.apk*) pc=$(echo "$line" | awk '{print $3}'); echo "$line" | cut -c1-12; "$TC/llvm-symbolizer" --obj="$SO" -C -f -p "0x$pc" | cut -c1-220 ;;
+                  *arxumbra*|*base.apk*) pc=$(echo "$line" | sed -E 's/.* pc ([0-9a-f]+).*/\1/'); echo "$line" | cut -c1-12; "$TC/llvm-symbolizer" --obj="$SO" -C -f -p "0x$pc" | cut -c1-220 ;;
                   *) echo "$line" | cut -c1-200 ;;
                 esac
-              done | head -n 220
+              done | head -n 260
               "$ADB" logcat -d --pid="$PID" | grep -v nativeloader | cut -c20-220 | tail -n 30
               break
             fi
