@@ -75,7 +75,7 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.arxumbra.daylight" android:versionCode="1" android:versionName="0.1.0">
             <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="38"/>
             <application android:label="Arxumbra Daylight" android:theme="@android:style/Theme.NoTitleBar.Fullscreen" android:hasCode="false" android:debuggable="false" android:allowBackup="false" android:extractNativeLibs="false" android:usesCleartextTraffic="false">
-              <activity android:name="android.app.NativeActivity" android:exported="true" android:screenOrientation="sensorLandscape" android:resizeableActivity="true" android:configChanges="layoutDirection|locale|orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode">
+              <activity android:name="android.app.NativeActivity" android:exported="true" android:screenOrientation="sensorLandscape" android:resizeableActivity="true" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|layoutDirection|colorMode|grammaticalGender|fontScale|fontWeightAdjustment|assetsPaths">
                 <meta-data android:name="android.app.lib_name" android:value="arxumbra_subsystem"/>
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
@@ -113,15 +113,17 @@ jobs:
           "$ADB" shell input keyevent 82
           command -v convert || { sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick; }
           HUNG=0
-          for n in $(seq 8); do
+          for n in $(seq 10); do
             "$ADB" uninstall com.arxumbra.daylight >/dev/null 2>&1 || true
             "$ADB" install probe.apk >/dev/null
-            "$ADB" logcat -c
+            "$ADB" logcat -b all -c
             "$ADB" shell am start -W -n com.arxumbra.daylight/android.app.NativeActivity >/dev/null
             sleep 30
             "$ADB" exec-out screencap -p > shot.png
             MAX=$(convert shot.png -alpha off -gravity center -crop 50%x50%+0+0 -format '%[fx:maxima]' info:)
             echo "trial $n brightest=$MAX"
+            "$ADB" logcat -b events -d | grep -E 'wm_(relaunch|destroy).*arxumbra' | cut -c20-260 || true
+            "$ADB" logcat -d | grep -E 'Relaunch|handleApplicationInfoChanged' | cut -c20-220 | head -n 5 || true
             if [ "$MAX" != 0 ]; then
               HUNG=$n
               "$ADB" root; sleep 5; "$ADB" wait-for-device
