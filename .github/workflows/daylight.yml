@@ -187,7 +187,7 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.arxumbra.daylight" android:versionCode="1" android:versionName="0.1.0">
             <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="38"/>
             <application android:label="Arxumbra Daylight" android:theme="@android:style/Theme.NoTitleBar.Fullscreen" android:hasCode="false" android:debuggable="false" android:allowBackup="false" android:extractNativeLibs="false" android:usesCleartextTraffic="false">
-              <activity android:name="android.app.NativeActivity" android:exported="true" android:screenOrientation="sensorLandscape" android:resizeableActivity="true" android:configChanges="layoutDirection|locale|orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode">
+              <activity android:name="android.app.NativeActivity" android:exported="true" android:screenOrientation="sensorLandscape" android:resizeableActivity="true" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|layoutDirection|colorMode|grammaticalGender|fontScale|fontWeightAdjustment|assetsPaths">
                 <meta-data android:name="android.app.lib_name" android:value="arxumbra_subsystem"/>
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
@@ -234,6 +234,7 @@ jobs:
           MAX=$("$IM" shot.png -alpha off -gravity center -crop 50%x50%+0+0 -format '%[fx:maxima]' info:)
           echo "brightest pixel: $MAX"
           if [ "$MAX" != 0 ]; then
+            "$ADB" logcat -b events -d | grep -E 'wm_(relaunch|destroy).*arxumbra' || true
             "$ADB" shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
             grep -E -i 'arxumbra|fatal|panic|vulkan|wgpu|gfxstream|ANR in' logcat.txt | tail -n 60 | cut -c1-200
             echo "SHOT $("$IM" shot.png -resize 240x240 -colors 16 png:- | base64 -w0)"
@@ -289,7 +290,7 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.arxumbra.daylight" android:versionCode="1" android:versionName="0.1.0">
             <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="38"/>
             <application android:label="Arxumbra Daylight" android:theme="@android:style/Theme.NoTitleBar.Fullscreen" android:hasCode="false" android:debuggable="false" android:allowBackup="false" android:extractNativeLibs="false" android:usesCleartextTraffic="false">
-              <activity android:name="android.app.NativeActivity" android:exported="true" android:screenOrientation="sensorLandscape" android:resizeableActivity="true" android:configChanges="layoutDirection|locale|orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode">
+              <activity android:name="android.app.NativeActivity" android:exported="true" android:screenOrientation="sensorLandscape" android:resizeableActivity="true" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|layoutDirection|colorMode|grammaticalGender|fontScale|fontWeightAdjustment|assetsPaths">
                 <meta-data android:name="android.app.lib_name" android:value="arxumbra_subsystem"/>
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
@@ -336,6 +337,7 @@ jobs:
           MAX=$("$IM" shot.png -alpha off -gravity center -crop 50%x50%+0+0 -format '%[fx:maxima]' info:)
           echo "brightest pixel: $MAX"
           if [ "$MAX" != 0 ]; then
+            "$ADB" logcat -b events -d | grep -E 'wm_(relaunch|destroy).*arxumbra' || true
             "$ADB" shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
             grep -E -i 'arxumbra|fatal|panic|vulkan|wgpu|gfxstream|ANR in' logcat.txt | tail -n 60 | cut -c1-200
             echo "SHOT $("$IM" shot.png -resize 240x240 -colors 16 png:- | base64 -w0)"
