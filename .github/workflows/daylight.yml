@@ -62,7 +62,7 @@ jobs:
           export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$TC/x86_64-linux-android24-clang"
           export CC_x86_64_linux_android="$TC/x86_64-linux-android24-clang"
           export AR_x86_64_linux_android="$TC/llvm-ar"
-          CARGO_PROFILE_RELEASE_STRIP=none cargo rustc --features bevy/bevy_log --release --lib --crate-type cdylib --target x86_64-linux-android -Zbuild-std=std,panic_abort -Zbuild-std-features=
+          CARGO_PROFILE_RELEASE_STRIP=none cargo rustc --release --lib --crate-type cdylib --target x86_64-linux-android -Zbuild-std=std,panic_abort -Zbuild-std-features=
           "$TC/llvm-readelf" -d target/x86_64-linux-android/release/libarxumbra_subsystem.so | grep NEEDED
       - name: Package APK (aapt2, zipalign, apksigner)
         run: |
@@ -111,21 +111,24 @@ jobs:
           sleep 15
           "$ADB" shell input keyevent 82
           "$ADB" root; sleep 5; "$ADB" wait-for-device
-          try() {
-            echo "===== $1"
-            "$ADB" uninstall com.arxumbra.daylight >/dev/null 2>&1 || true
-            "$ADB" install "$1" >/dev/null
+          "$ADB" install probe.apk
+          HUNG=0
+          for n in $(seq 10); do
+            "$ADB" shell am force-stop com.arxumbra.daylight
             "$ADB" logcat -c
-            "$ADB" shell am start -W -n com.arxumbra.daylight/android.app.NativeActivity
-            sleep 40
-            PID=$("$ADB" shell pidof com.arxumbra.daylight | tr -d '\r') || true
-            echo "pid=$PID"
-            "$ADB" logcat -d --pid="$PID" | grep -v nativeloader | cut -c20-260 | tail -n 50
-            "$ADB" logcat -d | grep -E 'Splash Screen com.arx.*EXITING|goldfish_vulkan|Fatal signal|Displayed com.arx' | cut -c20-200
-            "$ADB" shell debuggerd -b "$PID" | grep -E '^"|#[0-1][0-9] ' | cut -c1-220 | head -n 160
-            "$ADB" shell input tap 700 500; sleep 5
-            "$ADB" logcat -d | grep -cE 'goldfish_vulkan|Splash Screen com.arx.*EXITING' || true
-          }
-          try probe.apk
-          try x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
+            "$ADB" shell am start -W -n com.arxumbra.daylight/android.app.NativeActivity >/dev/null
+            sleep 20
+            "$ADB" exec-out screencap -p > shot.png
+            MAX=$(convert shot.png -alpha off -gravity center -crop 50%x50%+0+0 -format '%[fx:maxima]' info: || magick shot.png -alpha off -gravity center -crop 50%x50%+0+0 -format '%[fx:maxima]' info:)
+            echo "trial $n brightest=$MAX"
+            if [ "$MAX" != 0 ]; then
+              HUNG=$n
+              PID=$("$ADB" shell pidof com.arxumbra.daylight | tr -d '\r')
+              "$ADB" shell debuggerd -b "$PID" > bt.txt || true
+              awk '/^".*sysTid/{keep = ($0 ~ /android_main|arxumbra|RenderThread|Binder/) && !($0 ~ /binder:/)} keep' bt.txt | cut -c1-260 | sed -n '1,250p'
+              "$ADB" logcat -d --pid="$PID" | grep -v nativeloader | cut -c20-220 | tail -n 30
+              break
+            fi
+          done
+          echo "first hang at trial: $HUNG"
           "$ADB" emu kill
