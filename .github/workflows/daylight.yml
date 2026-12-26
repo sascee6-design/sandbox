@@ -1,145 +1,34 @@
-name: Daylight
-
+name: probe
 on:
   push:
     branches: [debug/android]
-
-permissions:
-  contents: read
-
-env:
-  CARGO_TERM_COLOR: always
-  CARGO_INCREMENTAL: "0"
-  CARGO_PROFILE_RELEASE_OPT_LEVEL: "3"
-  CARGO_PROFILE_RELEASE_LTO: fat
-  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
-  CARGO_PROFILE_RELEASE_PANIC: abort
-  CARGO_PROFILE_RELEASE_STRIP: symbols
-  CARGO_PROFILE_RELEASE_DEBUG: "false"
-  CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "false"
-  CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: "false"
-  CARGO_PROFILE_RELEASE_INCREMENTAL: "false"
-  HARD_RUSTFLAGS: >-
-    -Zunstable-options
-    -Cpanic=immediate-abort
-    -Zlocation-detail=none
-    -Cforce-frame-pointers=no
-    -Cllvm-args=-enable-dfa-jump-thread
-
-defaults:
-  run:
-    shell: bash
-
 jobs:
-  j2:
-    name: x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
+  chimera:
+    name: chimera-x86_64
+    runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v7
-      - name: Toolchain (Rust nightly, Android SDK, NDK LLVM)
+      - shell: sh
         run: |
-          rustup toolchain install nightly --profile minimal --component rust-src --target x86_64-linux-android
-          rustup default nightly
-          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-38.0-beta2" "build-tools;38.0.0-rc2" "ndk;30.0.16248370" >/dev/null
-      - name: Build (release, build-std)
-        env:
-          RUSTFLAGS: >-
-            ${{ env.HARD_RUSTFLAGS }}
-            -Ctarget-cpu=x86-64-v2
-            -Zplt=no
-            -Cforce-unwind-tables=yes
-            -Clink-arg=-Wl,--gc-sections
-            -Clink-arg=-Wl,--icf=all
-            -Clink-arg=-Wl,-O2
-            -Clink-arg=-Wl,--as-needed
-            -Clink-arg=-Wl,-z,now
-            -Clink-arg=-Wl,-z,max-page-size=16384
+          docker run --rm -i chimeralinux/chimera sh -eu <<'PROBE'
+          apk update -q; apk upgrade -q; apk add -q chimera-repo-user; apk update -q
+          apk add -q curl llvm-clang llvm-lld llvm-binutils llvm-runtimes llvm-runtimes-devel llvm-runtimes-devel-static musl-devel pkgconf wayland-devel libarchive-progs cmake ninja
+          apk add -q vulkan-loader mesa-vulkan xserver-xorg-xvfb xwd imagemagick xdotool weston libx11 libxcursor libxrandr libxi libxkbcommon libxkbcommon-x11 xkeyboard-config chromium nodejs
+          apk list --installed 2>/dev/null | grep -E '^(llvm-clang-[0-9]|llvm-lld-[0-9]|mesa-vulkan|chromium-|libunwind|musl-)' || true
+          ls -l /usr/lib/libunwind* /usr/lib/libgcc* 2>&1 || true
+          ls /usr/share/vulkan/icd.d
+          ln -s libunwind.so.1 /usr/lib/libgcc_s.so.1
+          curl -fsSL -o /tmp/rustup-init https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-musl/rustup-init
+          chmod +x /tmp/rustup-init
+          /tmp/rustup-init -y -q --profile minimal --default-toolchain nightly
+          . "$HOME/.cargo/env"
+          rustc -vV; cargo -V
+          echo 'fn main(){println!("hello from musl")}' > /tmp/a.rs
+          rustc -C target-feature=-crt-static /tmp/a.rs -o /tmp/a; /tmp/a; llvm-readelf -d /tmp/a | grep NEEDED
+          clang -print-resource-dir; clang --version | head -1; command -v magick chromium Xvfb weston xdotool xwd
+          PROBE
+      - shell: sh
         run: |
-          TC="$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=clang
-          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$TC/x86_64-linux-android24-clang"
-          export CC_x86_64_linux_android="$TC/x86_64-linux-android24-clang"
-          export AR_x86_64_linux_android="$TC/llvm-ar"
-          CARGO_PROFILE_RELEASE_STRIP=none cargo rustc --release --lib --crate-type cdylib --target x86_64-linux-android -Zbuild-std=std,panic_abort -Zbuild-std-features=
-          "$TC/llvm-readelf" -d target/x86_64-linux-android/release/libarxumbra_subsystem.so | grep NEEDED
-      - name: Package APK (aapt2, zipalign, apksigner)
-        run: |
-          BT="$ANDROID_HOME/build-tools/38.0.0-rc2"
-          mkdir -p apk/lib/x86_64
-          cp target/x86_64-linux-android/release/libarxumbra_subsystem.so apk/lib/x86_64/
-          "$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-all apk/lib/x86_64/libarxumbra_subsystem.so
-          cat > apk/AndroidManifest.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.arxumbra.daylight" android:versionCode="1" android:versionName="0.1.0">
-            <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="38"/>
-            <application android:label="Arxumbra Daylight" android:theme="@android:style/Theme.NoTitleBar.Fullscreen" android:hasCode="false" android:debuggable="false" android:allowBackup="false" android:extractNativeLibs="false" android:usesCleartextTraffic="false">
-              <activity android:name="android.app.NativeActivity" android:exported="true" android:screenOrientation="sensorLandscape" android:resizeableActivity="true" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|layoutDirection|colorMode|grammaticalGender|fontScale|fontWeightAdjustment|assetsPaths">
-                <meta-data android:name="android.app.lib_name" android:value="arxumbra_subsystem"/>
-                <intent-filter>
-                  <action android:name="android.intent.action.MAIN"/>
-                  <category android:name="android.intent.category.LAUNCHER"/>
-                </intent-filter>
-              </activity>
-            </application>
-          </manifest>
-          EOF
-          keytool -genkeypair -keystore sign.jks -storepass android -keypass android -alias k -keyalg RSA -keysize 2048 -validity 10000 -dname CN=Arxumbra
-          pack() {
-            "$BT/aapt2" link -o base.apk --manifest "$1" -I "$ANDROID_HOME/platforms/android-38.0-beta2/android.jar"
-            (cd apk && zip -q -0 -r ../base.apk lib)
-            "$BT/zipalign" -f -P 16 4 base.apk aligned.apk
-            "$BT/apksigner" sign --ks sign.jks --ks-pass pass:android --ks-key-alias k --out "$2" aligned.apk
-            "$BT/apksigner" verify "$2"
-          }
-          pack apk/AndroidManifest.xml x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
-          # Test-only twin with a white window background: a black screen then proves the app drew the frame.
-          sed 's/Theme.NoTitleBar.Fullscreen/Theme.Light.NoTitleBar.Fullscreen/' apk/AndroidManifest.xml > probe.xml
-          pack probe.xml probe.apk
-      - name: Launch test (x86_64 emulator)
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          IMG="system-images;android-34;google_apis;x86_64"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" emulator platform-tools "$IMG" >/dev/null
-          export ANDROID_AVD_HOME="$HOME/.android/avd" && mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -f -n smoke -k "$IMG" -d pixel_6
-          "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
-          ADB="$ANDROID_HOME/platform-tools/adb"
-          timeout 300 "$ADB" wait-for-device || { tail -n 40 emulator.log; exit 1; }
-          for i in $(seq 150); do [ "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
-          sleep 15
-          "$ADB" shell input keyevent 82
-          command -v convert || { sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick; }
-          HUNG=0
-          for n in $(seq 10); do
-            "$ADB" uninstall com.arxumbra.daylight >/dev/null 2>&1 || true
-            "$ADB" install probe.apk >/dev/null
-            "$ADB" logcat -b all -c
-            "$ADB" shell am start -W -n com.arxumbra.daylight/android.app.NativeActivity >/dev/null
-            sleep 30
-            "$ADB" exec-out screencap -p > shot.png
-            MAX=$(convert shot.png -alpha off -gravity center -crop 50%x50%+0+0 -format '%[fx:maxima]' info:)
-            echo "trial $n brightest=$MAX"
-            "$ADB" logcat -b events -d | grep -E 'wm_(relaunch|destroy).*arxumbra' | cut -c20-260 || true
-            "$ADB" logcat -d | grep -E 'Relaunch|handleApplicationInfoChanged' | cut -c20-220 | head -n 5 || true
-            if [ "$MAX" != 0 ]; then
-              HUNG=$n
-              "$ADB" root; sleep 5; "$ADB" wait-for-device
-              PID=$("$ADB" shell pidof com.arxumbra.daylight | tr -d '\r')
-              "$ADB" shell debuggerd -b "$PID" > bt.txt || true
-              TC="$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin"
-              SO=target/x86_64-linux-android/release/libarxumbra_subsystem.so
-              awk '/sysTid=/{keep = ($0 ~ /^"(android_main|xumbra|RenderThread|binder:)/)} keep' bt.txt | while read -r line; do
-                case "$line" in
-                  *arxumbra*|*base.apk*) pc=$(echo "$line" | sed -E 's/.* pc ([0-9a-f]+).*/\1/'); echo "$line" | cut -c1-12; "$TC/llvm-symbolizer" --obj="$SO" -C -f -p "0x$pc" | cut -c1-220 ;;
-                  *) echo "$line" | cut -c1-200 ;;
-                esac
-              done | head -n 400
-              "$ADB" logcat -d --pid="$PID" | grep -v nativeloader | cut -c20-220 | tail -n 30
-              break
-            fi
-          done
-          echo "first hang at trial: $HUNG"
-          "$ADB" emu kill
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list 2>/dev/null | grep -E 'platforms;android-(37|38)|build-tools;(37|38)|ndk;30|system-images;android-(37|38)[^ ]*x86_64' | cut -c1-90
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" >/dev/null
+          N="$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64"
+          ls "$N"/lib/clang/*/lib/linux | grep -E 'builtins|^(aarch64|x86_64)$'; ls "$N"/lib/clang/*/lib/linux/aarch64 | head
