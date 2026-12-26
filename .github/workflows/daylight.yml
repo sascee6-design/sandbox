@@ -112,6 +112,7 @@ jobs:
           "$ADB" shell input keyevent 82
           "$ADB" root; sleep 5; "$ADB" wait-for-device
           "$ADB" install probe.apk
+          command -v convert || { sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick; }
           HUNG=0
           for n in $(seq 10); do
             "$ADB" shell am force-stop com.arxumbra.daylight
@@ -119,7 +120,7 @@ jobs:
             "$ADB" shell am start -W -n com.arxumbra.daylight/android.app.NativeActivity >/dev/null
             sleep 20
             "$ADB" exec-out screencap -p > shot.png
-            MAX=$(convert shot.png -alpha off -gravity center -crop 50%x50%+0+0 -format '%[fx:maxima]' info: || magick shot.png -alpha off -gravity center -crop 50%x50%+0+0 -format '%[fx:maxima]' info:)
+            MAX=$(convert shot.png -alpha off -gravity center -crop 50%x50%+0+0 -format '%[fx:maxima]' info:)
             echo "trial $n brightest=$MAX"
             if [ "$MAX" != 0 ]; then
               HUNG=$n
