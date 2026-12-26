@@ -69,6 +69,7 @@ jobs:
           BT="$ANDROID_HOME/build-tools/38.0.0-rc2"
           mkdir -p apk/lib/x86_64
           cp target/x86_64-linux-android/release/libarxumbra_subsystem.so apk/lib/x86_64/
+          "$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-all apk/lib/x86_64/libarxumbra_subsystem.so
           cat > apk/AndroidManifest.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.arxumbra.daylight" android:versionCode="1" android:versionName="0.1.0">
@@ -110,23 +111,30 @@ jobs:
           for i in $(seq 150); do [ "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
           sleep 15
           "$ADB" shell input keyevent 82
-          "$ADB" root; sleep 5; "$ADB" wait-for-device
-          "$ADB" install probe.apk
           command -v convert || { sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick; }
           HUNG=0
-          for n in $(seq 10); do
-            "$ADB" shell am force-stop com.arxumbra.daylight
+          for n in $(seq 6); do
+            "$ADB" uninstall com.arxumbra.daylight >/dev/null 2>&1 || true
+            "$ADB" install probe.apk >/dev/null
             "$ADB" logcat -c
             "$ADB" shell am start -W -n com.arxumbra.daylight/android.app.NativeActivity >/dev/null
-            sleep 20
+            sleep 30
             "$ADB" exec-out screencap -p > shot.png
             MAX=$(convert shot.png -alpha off -gravity center -crop 50%x50%+0+0 -format '%[fx:maxima]' info:)
             echo "trial $n brightest=$MAX"
             if [ "$MAX" != 0 ]; then
               HUNG=$n
+              "$ADB" root; sleep 5; "$ADB" wait-for-device
               PID=$("$ADB" shell pidof com.arxumbra.daylight | tr -d '\r')
               "$ADB" shell debuggerd -b "$PID" > bt.txt || true
-              awk '/^".*sysTid/{keep = ($0 ~ /android_main|arxumbra|RenderThread|Binder/) && !($0 ~ /binder:/)} keep' bt.txt | cut -c1-260 | sed -n '1,250p'
+              TC="$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin"
+              SO=target/x86_64-linux-android/release/libarxumbra_subsystem.so
+              grep -E '^".*sysTid|^  #' bt.txt | while read -r line; do
+                case "$line" in
+                  *arxumbra_subsystem*|*base.apk*) pc=$(echo "$line" | awk '{print $3}'); echo "$line" | cut -c1-12; "$TC/llvm-symbolizer" --obj="$SO" -C -f -p "0x$pc" | cut -c1-220 ;;
+                  *) echo "$line" | cut -c1-200 ;;
+                esac
+              done | head -n 220
               "$ADB" logcat -d --pid="$PID" | grep -v nativeloader | cut -c20-220 | tail -n 30
               break
             fi
