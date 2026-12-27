@@ -10,6 +10,8 @@ bevy = { git = "https://github.com/bevyengine/bevy", tag = "v0.20.1", default-fe
   "web",
   "bevy_winit",
   "bevy_core_pipeline",
+  "bevy_ui",
+  "bevy_ui_render",
   "webgl2",
   "x11",
   "wayland",
