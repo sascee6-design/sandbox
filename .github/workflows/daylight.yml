@@ -9,87 +9,101 @@ on:
 permissions:
   contents: read
 
-env:
-  CARGO_TERM_COLOR: always
-  CARGO_INCREMENTAL: "0"
-  CARGO_PROFILE_RELEASE_OPT_LEVEL: "3"
-  CARGO_PROFILE_RELEASE_LTO: fat
-  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
-  CARGO_PROFILE_RELEASE_PANIC: abort
-  CARGO_PROFILE_RELEASE_STRIP: symbols
-  CARGO_PROFILE_RELEASE_DEBUG: "false"
-  CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "false"
-  CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: "false"
-  CARGO_PROFILE_RELEASE_INCREMENTAL: "false"
-  HARD_RUSTFLAGS: >-
-    -Zunstable-options
-    -Cpanic=immediate-abort
-    -Zlocation-detail=none
-    -Cforce-frame-pointers=no
-    -Cllvm-args=-enable-dfa-jump-thread
-
-defaults:
-  run:
-    shell: bash
-
 jobs:
   j0:
     name: Web-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
-      - name: Toolchain (Alpine, Rust nightly, LLVM)
+      - name: Build
+        shell: sh
         run: |
-          env | grep -E '^CARGO_(TERM|INCREMENTAL|PROFILE)' > "$RUNNER_TEMP/cargo.env"
-          docker run -d --name build --env-file "$RUNNER_TEMP/cargo.env" -v "$PWD:/w" -w /w alpine:edge sleep infinity
-          docker exec -i build sh -eu <<'EOF'
-          apk add --no-cache curl clang lld llvm musl-dev compiler-rt llvm-libunwind-dev libgcc binaryen
-          printf '#!/bin/sh\nexec clang --rtlib=compiler-rt --unwindlib=libunwind -fuse-ld=lld "$@"\n' > /usr/local/bin/llvm-cc
-          chmod +x /usr/local/bin/llvm-cc
-          ln -sf libunwind.so /usr/lib/libgcc_s.so
-          curl -fsSL --retry 5 -o /tmp/rustup-init https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-musl/rustup-init
-          chmod +x /tmp/rustup-init
-          /tmp/rustup-init -y --profile minimal --default-toolchain nightly --component rust-src --target wasm32-unknown-unknown
-          EOF
-      - name: Build (release, build-std)
-        env:
-          RUSTFLAGS: >-
-            ${{ env.HARD_RUSTFLAGS }}
-            --cfg getrandom_backend="wasm_js"
-            -Ctarget-feature=+simd128,+bulk-memory,+mutable-globals,+nontrapping-fptoint,+sign-ext,+reference-types,+multivalue
-            -Clink-arg=--gc-sections
-            -Clink-arg=-O2
-        run: |
-          docker exec -e RUSTFLAGS -e CARGO_PROFILE_RELEASE_STRIP=none -i build sh -eu <<'EOF'
-          export PATH=/root/.cargo/bin:$PATH CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=llvm-cc CC=clang AR=llvm-ar
-          cargo build --release --bin arxumbra-subsystem --target wasm32-unknown-unknown -Zbuild-std=std,panic_abort -Zbuild-std-features=
-          EOF
-      - name: Bindings and wasm-opt
-        run: |
-          docker exec -i build sh -eu <<'EOF'
-          export PATH=/root/.cargo/bin:$PATH
+          cat >"$RUNNER_TEMP/build" <<'HOST'
+          docker run --rm -i -v "$GITHUB_WORKSPACE:/w" chimeralinux/chimera sh -eux <<'BUILD'
           N=Web-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
-          WB=$(cargo pkgid wasm-bindgen | sed 's/.*[@#]//')
-          curl -fsSL --retry 5 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$WB/wasm-bindgen-$WB-x86_64-unknown-linux-musl.tar.gz" | tar -xz -C /tmp
+
+          apk update -q
+          apk upgrade -q
+          apk add -q curl libarchive-progs llvm-clang llvm-lld llvm-binutils llvm-runtimes-devel llvm-runtimes-devel-static musl-devel linux-headers cmake ninja nodejs chromium imagemagick
+
+          curl -fsSL --retry 5 -H 'authorization: Bearer ${{ github.token }}' https://api.github.com/repos/${{ github.repository }}/tarball/${{ github.sha }} -o /tmp/src.tar.gz
+          mkdir /src
+          bsdtar -xf /tmp/src.tar.gz -C /src --strip-components=1
+
+          curl -fsSL --retry 5 https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-musl/rustup-init -o /tmp/rustup-init
+          chmod +x /tmp/rustup-init
+          /tmp/rustup-init -y -q --profile minimal --default-toolchain nightly --component rust-src
+          export PATH="/root/.cargo/bin:$PATH"
+
+          cd /src
+          cargo build -q --release --bin arxumbra-subsystem --target wasm32-unknown-unknown \
+            -Zbuild-std=std,panic_abort -Zbuild-std-features= \
+            --config "target.x86_64-unknown-linux-musl.linker='clang'" \
+            --config "target.wasm32-unknown-unknown.rustflags=[
+              '-Zunstable-options',
+              '-Cpanic=immediate-abort',
+              '-Zlocation-detail=none',
+              '-Cforce-frame-pointers=no',
+              '-Cllvm-args=-enable-dfa-jump-thread',
+              '--cfg', 'getrandom_backend=\"wasm_js\"',
+              '-Ctarget-feature=+simd128,+bulk-memory,+mutable-globals,+nontrapping-fptoint,+sign-ext,+reference-types,+multivalue',
+              '-Clink-arg=--gc-sections',
+              '-Clink-arg=-O2']" \
+            --config 'profile.release.opt-level=3' \
+            --config 'profile.release.lto="fat"' \
+            --config 'profile.release.codegen-units=1' \
+            --config 'profile.release.panic="abort"' \
+            --config 'profile.release.strip="none"' \
+            --config 'profile.release.debug=false' \
+            --config 'profile.release.debug-assertions=false' \
+            --config 'profile.release.overflow-checks=false' \
+            --config 'profile.release.incremental=false'
+
+          PKG=$(cargo pkgid wasm-bindgen)
+          WB=${PKG##*[@#]}
+          curl -fsSL --retry 5 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$WB/wasm-bindgen-$WB-x86_64-unknown-linux-musl.tar.gz" -o /tmp/wasm-bindgen.tar.gz
+          bsdtar -xf /tmp/wasm-bindgen.tar.gz -C /tmp
           "/tmp/wasm-bindgen-$WB-x86_64-unknown-linux-musl/wasm-bindgen" --target web --no-typescript --out-dir dist --out-name app target/wasm32-unknown-unknown/release/arxumbra-subsystem.wasm
-          wasm-opt -O4 --converge --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types --enable-multivalue --strip-debug --strip-producers --strip-target-features --vacuum --dce dist/app_bg.wasm -o "dist/$N.wasm"
-          rm dist/app_bg.wasm && mv dist/app.js "dist/$N.js"
-          printf '%s\n' '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Arxumbra Daylight</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{display:block;outline:none}</style><body>' "<script type=\"module\">import init from './${N}.js';init({module_or_path:'./${N}.wasm'});</script>" > dist/index.html
-          ls -l dist
-          EOF
-      - name: Launch test (headless Chrome, WebGL2, every pixel black over a red page)
-        run: |
-          cat > /tmp/smoke.mjs <<'EOF'
+
+          curl -fsSL --retry 5 https://github.com/WebAssembly/binaryen/archive/refs/tags/version_134.tar.gz -o /tmp/binaryen.tar.gz
+          mkdir /tmp/binaryen
+          bsdtar -xf /tmp/binaryen.tar.gz -C /tmp/binaryen --strip-components=1
+          cmake -G Ninja -S /tmp/binaryen -B /tmp/binaryen/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DBUILD_TESTS=OFF -DENABLE_WERROR=OFF
+          ninja -C /tmp/binaryen/build wasm-opt
+          /tmp/binaryen/build/bin/wasm-opt -O4 --converge \
+            --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext \
+            --enable-mutable-globals --enable-reference-types --enable-multivalue \
+            --strip-debug --strip-producers --strip-target-features --vacuum --dce \
+            dist/app_bg.wasm -o "dist/$N.wasm"
+          rm dist/app_bg.wasm
+          mv dist/app.js "dist/$N.js"
+
+          cat >dist/index.html <<HTML
+          <!doctype html>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>Arxumbra Daylight</title>
+          <style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{display:block;outline:none;touch-action:none}</style>
+          <body><canvas id="app" tabindex="0"></canvas>
+          <script type="module">
+          import init from './$N.js';
+          const app = document.getElementById('app');
+          addEventListener('pointerdown', () => app.focus());
+          await init({ module_or_path: './$N.wasm' });
+          app.focus();
+          </script>
+          HTML
+
+          cat >/tmp/smoke.mjs <<'JS'
           import http from 'node:http';
           import { readFileSync, writeFileSync } from 'node:fs';
-          import { spawn } from 'node:child_process';
+          import { spawn, execFileSync } from 'node:child_process';
 
           const mime = { html: 'text/html', js: 'text/javascript', wasm: 'application/wasm' };
           const server = http.createServer((req, res) => {
             const name = req.url === '/' ? 'index.html' : req.url.slice(1);
             try {
-              let body = readFileSync(`dist/${name}`);
+              let body = readFileSync(`/src/dist/${name}`);
               if (name === 'index.html') body = body.toString().replace('background:#000', 'background:#f00');
               res.writeHead(200, { 'content-type': mime[name.split('.').pop()] });
               res.end(body);
@@ -98,10 +112,10 @@ jobs:
               res.end();
             }
           }).listen(8000);
-          const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--window-size=800,600', '--remote-debugging-port=9222', 'about:blank'], { stdio: 'inherit' });
+          const chrome = spawn('chromium', ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--window-size=800,600', '--remote-debugging-port=9222', 'about:blank'], { stdio: 'inherit' });
           const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
           let page;
-          for (let i = 0; i < 100 && !page; i++) {
+          for (let i = 0; i < 150 && !page; i++) {
             await sleep(200);
             try {
               page = (await (await fetch('http://127.0.0.1:9222/json/list')).json()).find((t) => t.type === 'page');
@@ -114,29 +128,61 @@ jobs:
           const failures = [];
           ws.onmessage = ({ data }) => {
             const m = JSON.parse(data);
-            if (m.id) return pending.get(m.id)(m.result);
+            if (m.id) return pending.get(m.id)(m);
             if (m.method === 'Runtime.exceptionThrown') failures.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
             if (m.method === 'Runtime.consoleAPICalled') console.log(...m.params.args.map((a) => a.value ?? a.description));
           };
-          const send = (method, params = {}) => new Promise((done) => {
-            pending.set(++id, done);
+          const send = (method, params = {}) => new Promise((done, fail) => {
+            pending.set(++id, (m) => (m.error ? fail(new Error(`${method}: ${m.error.message}`)) : done(m.result)));
             ws.send(JSON.stringify({ id, method, params }));
           });
+          const pixels = (...args) => execFileSync('magick', ['/tmp/shot.png', '-alpha', 'off', ...args, 'info:']).toString().trim();
+          const expect = async (open, label) => {
+            await sleep(3000);
+            writeFileSync('/tmp/shot.png', Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+            const ok = open
+              ? pixels('-gravity', 'west', '-crop', '30%x100%+0+0', '-format', '%[fx:minima>0&&maxima<0.5]') === '1' &&
+                pixels('-gravity', 'east', '-crop', '60%x100%+0+0', '-format', '%[fx:maxima==0]') === '1'
+              : pixels('-format', '%[fx:maxima==0]') === '1';
+            console.log(label, ok);
+            if (!ok) failures.push(label);
+          };
+          const escape = async () => {
+            for (const type of ['rawKeyDown', 'keyUp'])
+              await send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+          };
+          const swipe = async (from, to) => {
+            await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from, y: 300 }] });
+            for (let i = 1; i <= 5; i++)
+              await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from + ((to - from) * i) / 5, y: 300 }] });
+            await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          };
           await send('Runtime.enable');
+          await send('Page.enable');
+          await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+          await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
           await send('Page.navigate', { url: 'http://127.0.0.1:8000/' });
           await sleep(30000);
-          const shot = await send('Page.captureScreenshot', { format: 'png' });
-          writeFileSync('shot.png', Buffer.from(shot.data, 'base64'));
+          await expect(true, 'start: menu shown');
+          await escape();
+          await expect(false, 'escape: menu hidden');
+          await escape();
+          await expect(true, 'escape: menu shown');
+          await swipe(600, 300);
+          await expect(false, 'swipe left: menu hidden');
+          await swipe(300, 600);
+          await expect(true, 'swipe right: menu shown');
           chrome.kill();
           server.close();
-          if (failures.length) console.error(failures.join('\n'));
+          if (failures.length) console.log(failures.join('\n'));
           process.exit(failures.length ? 1 : 0);
-          EOF
-          timeout 120 node /tmp/smoke.mjs
-          IM=$(command -v magick || command -v convert) || { sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick; IM=$(command -v convert); }
-          MAX=$("$IM" shot.png -alpha off -format '%[fx:maxima]' info:)
-          echo "brightest pixel: $MAX"
-          test "$MAX" = 0
+          JS
+          timeout 300 node /tmp/smoke.mjs
+
+          cp -R dist /w/dist
+          BUILD
+          HOST
+          sh -eux "$RUNNER_TEMP/build" </dev/null >"$RUNNER_TEMP/log" 2>&1 || { tail -n 300 "$RUNNER_TEMP/log"; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: Web-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -145,44 +191,80 @@ jobs:
 
   j1:
     name: AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
-      - name: Toolchain (Rust nightly, Android SDK, NDK LLVM)
+      - name: Build
+        shell: sh
         run: |
-          rustup toolchain install nightly --profile minimal --component rust-src --target aarch64-linux-android
-          rustup default nightly
-          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-38.0-beta2" "build-tools;38.0.0-rc2" "ndk;30.0.16248370" >/dev/null
-      - name: Build (release, build-std)
-        env:
-          RUSTFLAGS: >-
-            ${{ env.HARD_RUSTFLAGS }}
-            -Ctarget-cpu=generic
-            -Ztune-cpu=cortex-a76
-            -Zplt=no
-            -Cforce-unwind-tables=no
-            -Clink-arg=-Wl,--gc-sections
-            -Clink-arg=-Wl,--icf=all
-            -Clink-arg=-Wl,-O2
-            -Clink-arg=-Wl,--as-needed
-            -Clink-arg=-Wl,-z,now
-            -Clink-arg=-Wl,-z,max-page-size=16384
-        run: |
-          TC="$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=clang
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TC/aarch64-linux-android24-clang"
-          export CC_aarch64_linux_android="$TC/aarch64-linux-android24-clang"
-          export AR_aarch64_linux_android="$TC/llvm-ar"
-          cargo rustc --release --lib --crate-type cdylib --target aarch64-linux-android -Zbuild-std=std,panic_abort -Zbuild-std-features=
-          "$TC/llvm-readelf" -d target/aarch64-linux-android/release/libarxumbra_subsystem.so | grep NEEDED
-      - name: Package APK (aapt2, zipalign, apksigner)
-        run: |
-          BT="$ANDROID_HOME/build-tools/38.0.0-rc2"
-          mkdir -p apk/lib/arm64-v8a
-          cp target/aarch64-linux-android/release/libarxumbra_subsystem.so apk/lib/arm64-v8a/
-          cat > apk/AndroidManifest.xml <<'EOF'
+          cat >"$RUNNER_TEMP/build" <<'HOST'
+          N=AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+          IMG='system-images;android-37.2;google_apis;x86_64'
+          yes | "$SDK/sdkmanager" --licenses >/dev/null
+          "$SDK/sdkmanager" 'platforms;android-38.0-beta2' 'build-tools;38.0.0-rc2' 'ndk;30.0.16248370' emulator platform-tools "$IMG" >/dev/null
+
+          mkdir "$RUNNER_TEMP/out"
+          docker run -d --name build -v "$RUNNER_TEMP/out:/out" -v "$ANDROID_HOME/ndk/30.0.16248370:/ndk:ro" chimeralinux/chimera sleep 100000
+          docker exec -i build sh -eux <<'BUILD'
+          apk update -q
+          apk upgrade -q
+          apk add -q curl libarchive-progs llvm-clang llvm-lld llvm-binutils llvm-runtimes-devel llvm-runtimes-devel-static musl-devel imagemagick
+
+          curl -fsSL --retry 5 -H 'authorization: Bearer ${{ github.token }}' https://api.github.com/repos/${{ github.repository }}/tarball/${{ github.sha }} -o /tmp/src.tar.gz
+          mkdir /src
+          bsdtar -xf /tmp/src.tar.gz -C /src --strip-components=1
+
+          curl -fsSL --retry 5 https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-musl/rustup-init -o /tmp/rustup-init
+          chmod +x /tmp/rustup-init
+          /tmp/rustup-init -y -q --profile minimal --default-toolchain nightly --component rust-src
+          export PATH="/root/.cargo/bin:$PATH"
+
+          mkdir -p /tmp/res/lib
+          cp -R "$(clang -print-resource-dir)/include" /tmp/res/include
+          cp -R /ndk/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/*/lib/linux /tmp/res/lib/linux
+
+          cd /src
+          cargo rustc -q --release --lib --crate-type cdylib --target aarch64-linux-android \
+            -Zbuild-std=std,panic_abort -Zbuild-std-features= \
+            --config "target.x86_64-unknown-linux-musl.linker='clang'" \
+            --config "target.aarch64-linux-android.linker='clang'" \
+            --config "target.aarch64-linux-android.rustflags=[
+              '-Zunstable-options',
+              '-Cpanic=immediate-abort',
+              '-Zlocation-detail=none',
+              '-Cforce-frame-pointers=no',
+              '-Cllvm-args=-enable-dfa-jump-thread',
+              '-Ctarget-cpu=generic',
+              '-Ztune-cpu=cortex-a76',
+              '-Zplt=no',
+              '-Cforce-unwind-tables=no',
+              '-Clink-arg=--target=aarch64-linux-android24',
+              '-Clink-arg=--sysroot=/ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot',
+              '-Clink-arg=-resource-dir=/tmp/res',
+              '-Clink-arg=--rtlib=compiler-rt',
+              '-Clink-arg=--unwindlib=libunwind',
+              '-Clink-arg=-fuse-ld=lld',
+              '-Clink-arg=-L/tmp/res/lib/linux/aarch64',
+              '-Clink-arg=-Wl,--gc-sections',
+              '-Clink-arg=-Wl,--icf=all',
+              '-Clink-arg=-Wl,-O2',
+              '-Clink-arg=-Wl,--as-needed',
+              '-Clink-arg=-Wl,-z,now',
+              '-Clink-arg=-Wl,-z,max-page-size=16384']" \
+            --config 'profile.release.opt-level=3' \
+            --config 'profile.release.lto="fat"' \
+            --config 'profile.release.codegen-units=1' \
+            --config 'profile.release.panic="abort"' \
+            --config 'profile.release.strip="symbols"' \
+            --config 'profile.release.debug=false' \
+            --config 'profile.release.debug-assertions=false' \
+            --config 'profile.release.overflow-checks=false' \
+            --config 'profile.release.incremental=false'
+          llvm-readelf -d target/aarch64-linux-android/release/libarxumbra_subsystem.so
+          cp target/aarch64-linux-android/release/libarxumbra_subsystem.so /out/
+
+          cat >/out/AndroidManifest.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.arxumbra.daylight" android:versionCode="1" android:versionName="0.1.0">
             <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="38"/>
@@ -196,51 +278,76 @@ jobs:
               </activity>
             </application>
           </manifest>
-          EOF
-          keytool -genkeypair -keystore sign.jks -storepass android -keypass android -alias k -keyalg RSA -keysize 2048 -validity 10000 -dname CN=Arxumbra
+          XML
+          # Test-only twin with a white window: black pixels then prove the app drew them.
+          sed 's/Theme.NoTitleBar.Fullscreen/Theme.Light.NoTitleBar.Fullscreen/' /out/AndroidManifest.xml >/out/probe.xml
+          BUILD
+
+          BT="$ANDROID_HOME/build-tools/38.0.0-rc2"
+          mkdir -p "$RUNNER_TEMP/apk/lib/arm64-v8a"
+          cp "$RUNNER_TEMP/out/libarxumbra_subsystem.so" "$RUNNER_TEMP/apk/lib/arm64-v8a/"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/sign.jks" -storepass android -keypass android -alias k -keyalg RSA -keysize 2048 -validity 10000 -dname CN=Arxumbra
           pack() {
-            "$BT/aapt2" link -o base.apk --manifest "$1" -I "$ANDROID_HOME/platforms/android-38.0-beta2/android.jar"
-            (cd apk && zip -q -0 -r ../base.apk lib)
-            "$BT/zipalign" -f -P 16 4 base.apk aligned.apk
-            "$BT/apksigner" sign --ks sign.jks --ks-pass pass:android --ks-key-alias k --out "$2" aligned.apk
+            "$BT/aapt2" link -o "$RUNNER_TEMP/base.apk" --manifest "$1" -I "$ANDROID_HOME/platforms/android-38.0-beta2/android.jar"
+            (cd "$RUNNER_TEMP/apk" && zip -q -0 -r "$RUNNER_TEMP/base.apk" lib)
+            "$BT/zipalign" -f -P 16 4 "$RUNNER_TEMP/base.apk" "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" sign --ks "$RUNNER_TEMP/sign.jks" --ks-pass pass:android --ks-key-alias k --out "$2" "$RUNNER_TEMP/aligned.apk"
             "$BT/apksigner" verify "$2"
           }
-          pack apk/AndroidManifest.xml AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
-          # Test-only twin with a white window background: a black screen then proves the app drew the frame.
-          sed 's/Theme.NoTitleBar.Fullscreen/Theme.Light.NoTitleBar.Fullscreen/' apk/AndroidManifest.xml > probe.xml
-          pack probe.xml probe.apk
-      - name: Launch test (x86_64 emulator with arm64 translation)
-        run: |
+          pack "$RUNNER_TEMP/out/AndroidManifest.xml" "$GITHUB_WORKSPACE/$N.apk"
+          pack "$RUNNER_TEMP/out/probe.xml" "$RUNNER_TEMP/probe.apk"
+
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          IMG="system-images;android-34;google_apis;x86_64"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" emulator platform-tools "$IMG" >/dev/null
-          export ANDROID_AVD_HOME="$HOME/.android/avd" && mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -f -n smoke -k "$IMG" -d pixel_6
-          "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$SDK/avdmanager" create avd -f -n smoke -k "$IMG" -d pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 >"$RUNNER_TEMP/emulator.log" 2>&1 &
           ADB="$ANDROID_HOME/platform-tools/adb"
-          timeout 300 "$ADB" wait-for-device || { tail -n 40 emulator.log; exit 1; }
-          for i in $(seq 150); do [ "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
+          timeout 300 "$ADB" wait-for-device || { tail -n 40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          i=0
+          until case "$("$ADB" shell getprop sys.boot_completed)" in 1*) true ;; *) false ;; esac; do
+            i=$((i + 1))
+            [ "$i" -lt 300 ]
+            sleep 2
+          done
           sleep 15
           "$ADB" shell input keyevent 82
-          "$ADB" install probe.apk
+          "$ADB" shell settings put global hide_error_dialogs 1
+          "$ADB" install "$RUNNER_TEMP/probe.apk"
           "$ADB" logcat -c
           "$ADB" shell am start -W -n com.arxumbra.daylight/android.app.NativeActivity
           sleep 45
-          "$ADB" logcat -d > logcat.txt
-          "$ADB" shell pidof com.arxumbra.daylight || { grep -E -i 'arxumbra|fatal|panic|vulkan|wgpu|DEBUG' logcat.txt | tail -n 80; exit 1; }
-          "$ADB" exec-out screencap -p > shot.png
-          IM=$(command -v magick || command -v convert) || { sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick; IM=$(command -v convert); }
-          MAX=$("$IM" shot.png -alpha off -gravity center -crop 50%x50%+0+0 -format '%[fx:maxima]' info:)
-          echo "brightest pixel: $MAX"
-          if [ "$MAX" != 0 ]; then
-            "$ADB" logcat -b events -d | grep -E 'wm_(relaunch|destroy).*arxumbra' || true
-            "$ADB" shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
-            grep -E -i 'arxumbra|fatal|panic|vulkan|wgpu|gfxstream|ANR in' logcat.txt | tail -n 60 | cut -c1-200
-            echo "SHOT $("$IM" shot.png -resize 240x240 -colors 16 png:- | base64 -w0)"
+          pixels() { docker exec build magick /out/shot.png -alpha off "$@" info:; }
+          check() {
+            sleep 5
+            "$ADB" shell pidof com.arxumbra.daylight || return 1
+            "$ADB" exec-out screencap -p >"$RUNNER_TEMP/out/shot.png"
+            if [ "$1" = open ]; then
+              [ "$(pixels -gravity west -crop 20%x50%+100+0 -format '%[fx:minima>0&&maxima<0.5]')" = 1 ] &&
+                [ "$(pixels -gravity east -crop 50%x50%+100+0 -format '%[fx:maxima==0]')" = 1 ]
+            else
+              [ "$(pixels -gravity center -crop 80%x50%+0+0 -format '%[fx:maxima==0]')" = 1 ]
+            fi
+          }
+          fail() {
+            "$ADB" logcat -d >"$RUNNER_TEMP/out/logcat.txt"
+            "$ADB" logcat -b events -d >"$RUNNER_TEMP/out/events.txt"
+            "$ADB" shell dumpsys window >"$RUNNER_TEMP/out/window.txt"
+            docker exec build sh -c 'grep -E "wm_(relaunch|destroy).*arxumbra" /out/events.txt; grep -E "mCurrentFocus|mFocusedApp" /out/window.txt; grep -E -i "arxumbra|fatal|panic|vulkan|wgpu|ANR in" /out/logcat.txt | tail -n 60 | cut -c1-200' || true
+            echo "SHOT $(docker exec build magick /out/shot.png -resize 240x240 -colors 16 png:- | base64 -w0)"
+            echo "failed: $1"
             exit 1
-          fi
+          }
+          check open || fail 'start: menu shown'
+          "$ADB" shell input swipe 1600 540 900 540 200
+          check closed || fail 'swipe left: menu hidden'
+          "$ADB" shell input swipe 900 540 1600 540 200
+          check open || fail 'swipe right: menu shown'
           "$ADB" emu kill
+          HOST
+          sh -eux "$RUNNER_TEMP/build" </dev/null >"$RUNNER_TEMP/log" 2>&1 || { tail -n 300 "$RUNNER_TEMP/log"; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: AArch64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -249,43 +356,79 @@ jobs:
 
   j2:
     name: x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
-      - name: Toolchain (Rust nightly, Android SDK, NDK LLVM)
+      - name: Build
+        shell: sh
         run: |
-          rustup toolchain install nightly --profile minimal --component rust-src --target x86_64-linux-android
-          rustup default nightly
-          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-38.0-beta2" "build-tools;38.0.0-rc2" "ndk;30.0.16248370" >/dev/null
-      - name: Build (release, build-std)
-        env:
-          RUSTFLAGS: >-
-            ${{ env.HARD_RUSTFLAGS }}
-            -Ctarget-cpu=x86-64-v2
-            -Zplt=no
-            -Cforce-unwind-tables=no
-            -Clink-arg=-Wl,--gc-sections
-            -Clink-arg=-Wl,--icf=all
-            -Clink-arg=-Wl,-O2
-            -Clink-arg=-Wl,--as-needed
-            -Clink-arg=-Wl,-z,now
-            -Clink-arg=-Wl,-z,max-page-size=16384
-        run: |
-          TC="$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=clang
-          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$TC/x86_64-linux-android24-clang"
-          export CC_x86_64_linux_android="$TC/x86_64-linux-android24-clang"
-          export AR_x86_64_linux_android="$TC/llvm-ar"
-          cargo rustc --release --lib --crate-type cdylib --target x86_64-linux-android -Zbuild-std=std,panic_abort -Zbuild-std-features=
-          "$TC/llvm-readelf" -d target/x86_64-linux-android/release/libarxumbra_subsystem.so | grep NEEDED
-      - name: Package APK (aapt2, zipalign, apksigner)
-        run: |
-          BT="$ANDROID_HOME/build-tools/38.0.0-rc2"
-          mkdir -p apk/lib/x86_64
-          cp target/x86_64-linux-android/release/libarxumbra_subsystem.so apk/lib/x86_64/
-          cat > apk/AndroidManifest.xml <<'EOF'
+          cat >"$RUNNER_TEMP/build" <<'HOST'
+          N=x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+          IMG='system-images;android-37.2;google_apis;x86_64'
+          yes | "$SDK/sdkmanager" --licenses >/dev/null
+          "$SDK/sdkmanager" 'platforms;android-38.0-beta2' 'build-tools;38.0.0-rc2' 'ndk;30.0.16248370' emulator platform-tools "$IMG" >/dev/null
+
+          mkdir "$RUNNER_TEMP/out"
+          docker run -d --name build -v "$RUNNER_TEMP/out:/out" -v "$ANDROID_HOME/ndk/30.0.16248370:/ndk:ro" chimeralinux/chimera sleep 100000
+          docker exec -i build sh -eux <<'BUILD'
+          apk update -q
+          apk upgrade -q
+          apk add -q curl libarchive-progs llvm-clang llvm-lld llvm-binutils llvm-runtimes-devel llvm-runtimes-devel-static musl-devel imagemagick
+
+          curl -fsSL --retry 5 -H 'authorization: Bearer ${{ github.token }}' https://api.github.com/repos/${{ github.repository }}/tarball/${{ github.sha }} -o /tmp/src.tar.gz
+          mkdir /src
+          bsdtar -xf /tmp/src.tar.gz -C /src --strip-components=1
+
+          curl -fsSL --retry 5 https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-musl/rustup-init -o /tmp/rustup-init
+          chmod +x /tmp/rustup-init
+          /tmp/rustup-init -y -q --profile minimal --default-toolchain nightly --component rust-src
+          export PATH="/root/.cargo/bin:$PATH"
+
+          mkdir -p /tmp/res/lib
+          cp -R "$(clang -print-resource-dir)/include" /tmp/res/include
+          cp -R /ndk/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/*/lib/linux /tmp/res/lib/linux
+
+          cd /src
+          cargo rustc -q --release --lib --crate-type cdylib --target x86_64-linux-android \
+            -Zbuild-std=std,panic_abort -Zbuild-std-features= \
+            --config "target.x86_64-unknown-linux-musl.linker='clang'" \
+            --config "target.x86_64-linux-android.linker='clang'" \
+            --config "target.x86_64-linux-android.rustflags=[
+              '-Zunstable-options',
+              '-Cpanic=immediate-abort',
+              '-Zlocation-detail=none',
+              '-Cforce-frame-pointers=no',
+              '-Cllvm-args=-enable-dfa-jump-thread',
+              '-Ctarget-cpu=x86-64-v2',
+              '-Zplt=no',
+              '-Cforce-unwind-tables=no',
+              '-Clink-arg=--target=x86_64-linux-android24',
+              '-Clink-arg=--sysroot=/ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot',
+              '-Clink-arg=-resource-dir=/tmp/res',
+              '-Clink-arg=--rtlib=compiler-rt',
+              '-Clink-arg=--unwindlib=libunwind',
+              '-Clink-arg=-fuse-ld=lld',
+              '-Clink-arg=-L/tmp/res/lib/linux/x86_64',
+              '-Clink-arg=-Wl,--gc-sections',
+              '-Clink-arg=-Wl,--icf=all',
+              '-Clink-arg=-Wl,-O2',
+              '-Clink-arg=-Wl,--as-needed',
+              '-Clink-arg=-Wl,-z,now',
+              '-Clink-arg=-Wl,-z,max-page-size=16384']" \
+            --config 'profile.release.opt-level=3' \
+            --config 'profile.release.lto="fat"' \
+            --config 'profile.release.codegen-units=1' \
+            --config 'profile.release.panic="abort"' \
+            --config 'profile.release.strip="symbols"' \
+            --config 'profile.release.debug=false' \
+            --config 'profile.release.debug-assertions=false' \
+            --config 'profile.release.overflow-checks=false' \
+            --config 'profile.release.incremental=false'
+          llvm-readelf -d target/x86_64-linux-android/release/libarxumbra_subsystem.so
+          cp target/x86_64-linux-android/release/libarxumbra_subsystem.so /out/
+
+          cat >/out/AndroidManifest.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.arxumbra.daylight" android:versionCode="1" android:versionName="0.1.0">
             <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="38"/>
@@ -299,51 +442,76 @@ jobs:
               </activity>
             </application>
           </manifest>
-          EOF
-          keytool -genkeypair -keystore sign.jks -storepass android -keypass android -alias k -keyalg RSA -keysize 2048 -validity 10000 -dname CN=Arxumbra
+          XML
+          # Test-only twin with a white window: black pixels then prove the app drew them.
+          sed 's/Theme.NoTitleBar.Fullscreen/Theme.Light.NoTitleBar.Fullscreen/' /out/AndroidManifest.xml >/out/probe.xml
+          BUILD
+
+          BT="$ANDROID_HOME/build-tools/38.0.0-rc2"
+          mkdir -p "$RUNNER_TEMP/apk/lib/x86_64"
+          cp "$RUNNER_TEMP/out/libarxumbra_subsystem.so" "$RUNNER_TEMP/apk/lib/x86_64/"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/sign.jks" -storepass android -keypass android -alias k -keyalg RSA -keysize 2048 -validity 10000 -dname CN=Arxumbra
           pack() {
-            "$BT/aapt2" link -o base.apk --manifest "$1" -I "$ANDROID_HOME/platforms/android-38.0-beta2/android.jar"
-            (cd apk && zip -q -0 -r ../base.apk lib)
-            "$BT/zipalign" -f -P 16 4 base.apk aligned.apk
-            "$BT/apksigner" sign --ks sign.jks --ks-pass pass:android --ks-key-alias k --out "$2" aligned.apk
+            "$BT/aapt2" link -o "$RUNNER_TEMP/base.apk" --manifest "$1" -I "$ANDROID_HOME/platforms/android-38.0-beta2/android.jar"
+            (cd "$RUNNER_TEMP/apk" && zip -q -0 -r "$RUNNER_TEMP/base.apk" lib)
+            "$BT/zipalign" -f -P 16 4 "$RUNNER_TEMP/base.apk" "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" sign --ks "$RUNNER_TEMP/sign.jks" --ks-pass pass:android --ks-key-alias k --out "$2" "$RUNNER_TEMP/aligned.apk"
             "$BT/apksigner" verify "$2"
           }
-          pack apk/AndroidManifest.xml x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.apk
-          # Test-only twin with a white window background: a black screen then proves the app drew the frame.
-          sed 's/Theme.NoTitleBar.Fullscreen/Theme.Light.NoTitleBar.Fullscreen/' apk/AndroidManifest.xml > probe.xml
-          pack probe.xml probe.apk
-      - name: Launch test (x86_64 emulator)
-        run: |
+          pack "$RUNNER_TEMP/out/AndroidManifest.xml" "$GITHUB_WORKSPACE/$N.apk"
+          pack "$RUNNER_TEMP/out/probe.xml" "$RUNNER_TEMP/probe.apk"
+
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          IMG="system-images;android-34;google_apis;x86_64"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" emulator platform-tools "$IMG" >/dev/null
-          export ANDROID_AVD_HOME="$HOME/.android/avd" && mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -f -n smoke -k "$IMG" -d pixel_6
-          "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$SDK/avdmanager" create avd -f -n smoke -k "$IMG" -d pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 >"$RUNNER_TEMP/emulator.log" 2>&1 &
           ADB="$ANDROID_HOME/platform-tools/adb"
-          timeout 300 "$ADB" wait-for-device || { tail -n 40 emulator.log; exit 1; }
-          for i in $(seq 150); do [ "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
+          timeout 300 "$ADB" wait-for-device || { tail -n 40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          i=0
+          until case "$("$ADB" shell getprop sys.boot_completed)" in 1*) true ;; *) false ;; esac; do
+            i=$((i + 1))
+            [ "$i" -lt 300 ]
+            sleep 2
+          done
           sleep 15
           "$ADB" shell input keyevent 82
-          "$ADB" install probe.apk
+          "$ADB" shell settings put global hide_error_dialogs 1
+          "$ADB" install "$RUNNER_TEMP/probe.apk"
           "$ADB" logcat -c
           "$ADB" shell am start -W -n com.arxumbra.daylight/android.app.NativeActivity
           sleep 45
-          "$ADB" logcat -d > logcat.txt
-          "$ADB" shell pidof com.arxumbra.daylight || { grep -E -i 'arxumbra|fatal|panic|vulkan|wgpu|DEBUG' logcat.txt | tail -n 80; exit 1; }
-          "$ADB" exec-out screencap -p > shot.png
-          IM=$(command -v magick || command -v convert) || { sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick; IM=$(command -v convert); }
-          MAX=$("$IM" shot.png -alpha off -gravity center -crop 50%x50%+0+0 -format '%[fx:maxima]' info:)
-          echo "brightest pixel: $MAX"
-          if [ "$MAX" != 0 ]; then
-            "$ADB" logcat -b events -d | grep -E 'wm_(relaunch|destroy).*arxumbra' || true
-            "$ADB" shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
-            grep -E -i 'arxumbra|fatal|panic|vulkan|wgpu|gfxstream|ANR in' logcat.txt | tail -n 60 | cut -c1-200
-            echo "SHOT $("$IM" shot.png -resize 240x240 -colors 16 png:- | base64 -w0)"
+          pixels() { docker exec build magick /out/shot.png -alpha off "$@" info:; }
+          check() {
+            sleep 5
+            "$ADB" shell pidof com.arxumbra.daylight || return 1
+            "$ADB" exec-out screencap -p >"$RUNNER_TEMP/out/shot.png"
+            if [ "$1" = open ]; then
+              [ "$(pixels -gravity west -crop 20%x50%+100+0 -format '%[fx:minima>0&&maxima<0.5]')" = 1 ] &&
+                [ "$(pixels -gravity east -crop 50%x50%+100+0 -format '%[fx:maxima==0]')" = 1 ]
+            else
+              [ "$(pixels -gravity center -crop 80%x50%+0+0 -format '%[fx:maxima==0]')" = 1 ]
+            fi
+          }
+          fail() {
+            "$ADB" logcat -d >"$RUNNER_TEMP/out/logcat.txt"
+            "$ADB" logcat -b events -d >"$RUNNER_TEMP/out/events.txt"
+            "$ADB" shell dumpsys window >"$RUNNER_TEMP/out/window.txt"
+            docker exec build sh -c 'grep -E "wm_(relaunch|destroy).*arxumbra" /out/events.txt; grep -E "mCurrentFocus|mFocusedApp" /out/window.txt; grep -E -i "arxumbra|fatal|panic|vulkan|wgpu|ANR in" /out/logcat.txt | tail -n 60 | cut -c1-200' || true
+            echo "SHOT $(docker exec build magick /out/shot.png -resize 240x240 -colors 16 png:- | base64 -w0)"
+            echo "failed: $1"
             exit 1
-          fi
+          }
+          check open || fail 'start: menu shown'
+          "$ADB" shell input swipe 1600 540 900 540 200
+          check closed || fail 'swipe left: menu hidden'
+          "$ADB" shell input swipe 900 540 1600 540 200
+          check open || fail 'swipe right: menu shown'
           "$ADB" emu kill
+          HOST
+          sh -eux "$RUNNER_TEMP/build" </dev/null >"$RUNNER_TEMP/log" 2>&1 || { tail -n 300 "$RUNNER_TEMP/log"; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: x86_64-Android-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -352,85 +520,121 @@ jobs:
 
   j3:
     name: AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
-      - name: Toolchain (Alpine, Rust nightly, LLVM)
+      - name: Build
+        shell: sh
         run: |
-          env | grep -E '^CARGO_(TERM|INCREMENTAL|PROFILE)' > "$RUNNER_TEMP/cargo.env"
-          docker run -d --name build --env-file "$RUNNER_TEMP/cargo.env" -v "$PWD:/w" -w /w alpine:edge sleep infinity
-          docker exec -i build sh -eu <<'EOF'
-          apk add --no-cache curl clang lld llvm musl-dev compiler-rt llvm-libunwind-dev llvm-libunwind-static libgcc pkgconf wayland-dev
-          printf '#!/bin/sh\nexec clang --rtlib=compiler-rt --unwindlib=libunwind -fuse-ld=lld "$@"\n' > /usr/local/bin/llvm-cc
-          chmod +x /usr/local/bin/llvm-cc
-          ln -sf libunwind.so /usr/lib/libgcc_s.so
-          mkdir -p /opt/static && ln -s /usr/lib/libunwind.a /opt/static/libunwind.a
-          curl -fsSL --retry 5 -o /tmp/rustup-init https://static.rust-lang.org/rustup/dist/aarch64-unknown-linux-musl/rustup-init
+          cat >"$RUNNER_TEMP/build" <<'HOST'
+          docker run --rm -i -v "$GITHUB_WORKSPACE:/w" chimeralinux/chimera sh -eux <<'BUILD'
+          N=AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
+
+          apk update -q
+          apk upgrade -q
+          apk add -q curl libarchive-progs llvm-clang llvm-lld llvm-binutils llvm-runtimes-devel llvm-runtimes-devel-static musl-devel pkgconf wayland-devel
+
+          curl -fsSL --retry 5 -H 'authorization: Bearer ${{ github.token }}' https://api.github.com/repos/${{ github.repository }}/tarball/${{ github.sha }} -o /tmp/src.tar.gz
+          mkdir /src
+          bsdtar -xf /tmp/src.tar.gz -C /src --strip-components=1
+
+          # Rust's musl toolchain asks for libgcc_s: LLVM's libunwind answers, no GNU library exists here.
+          ln -s libunwind.so.1 /usr/lib/libgcc_s.so.1
+          ln -s libunwind.so.1 /usr/lib/libgcc_s.so
+          mkdir /opt/static
+          ln -s /usr/lib/libunwind.a /opt/static/libunwind.a
+
+          curl -fsSL --retry 5 https://static.rust-lang.org/rustup/dist/aarch64-unknown-linux-musl/rustup-init -o /tmp/rustup-init
           chmod +x /tmp/rustup-init
-          /tmp/rustup-init -y --profile minimal --default-toolchain nightly --component rust-src
-          EOF
-      - name: Build (release, build-std, dynamic musl)
-        env:
-          RUSTFLAGS: >-
-            ${{ env.HARD_RUSTFLAGS }}
-            -Ctarget-cpu=generic
-            -Ztune-cpu=cortex-a76
-            -Ctarget-feature=-crt-static
-            -Zplt=no
-            -Cforce-unwind-tables=no
-            -Lnative=/opt/static
-            -Clink-arg=-Wl,--gc-sections
-            -Clink-arg=-Wl,--icf=all
-            -Clink-arg=-Wl,-O2
-            -Clink-arg=-Wl,--as-needed
-            -Clink-arg=-Wl,--pack-dyn-relocs=relr
-            -Clink-arg=-Wl,-z,relro
-            -Clink-arg=-Wl,-z,now
-        run: |
-          docker exec -e RUSTFLAGS -i build sh -eu <<'EOF'
-          export PATH=/root/.cargo/bin:$PATH CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=llvm-cc CC=clang AR=llvm-ar
-          cargo build --release --bin arxumbra-subsystem --target aarch64-unknown-linux-musl -Zbuild-std=std,panic_abort -Zbuild-std-features=system-llvm-libunwind
-          cp target/aarch64-unknown-linux-musl/release/arxumbra-subsystem AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
-          llvm-readelf -d AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0 | grep NEEDED | tee /tmp/needed
-          if grep -E 'libgcc|libstdc|libc\.so\.6' /tmp/needed; then echo 'GNU runtime library linked'; exit 1; fi
-          EOF
-      - name: Launch test (clean Alpine, X11 pixels and Wayland)
-        run: |
-          docker run --rm -i -v "$PWD:/w" -w /w alpine:edge sh -eu <<'EOF'
-          apk add --no-cache xvfb xwd imagemagick vulkan-loader mesa-vulkan-swrast wayland-libs-client libx11 libxcursor libxrandr libxi libxkbcommon libxkbcommon-x11 xkeyboard-config weston weston-backend-headless weston-shell-desktop
-          export XDG_RUNTIME_DIR=/tmp/xdg WGPU_BACKEND=vulkan
+          /tmp/rustup-init -y -q --profile minimal --default-toolchain nightly --component rust-src
+          export PATH="/root/.cargo/bin:$PATH"
+
+          cd /src
+          cargo build -q --release --bin arxumbra-subsystem --target aarch64-unknown-linux-musl \
+            -Zbuild-std=std,panic_abort -Zbuild-std-features=system-llvm-libunwind \
+            --config "target.aarch64-unknown-linux-musl.linker='clang'" \
+            --config "target.aarch64-unknown-linux-musl.rustflags=[
+              '-Zunstable-options',
+              '-Cpanic=immediate-abort',
+              '-Zlocation-detail=none',
+              '-Cforce-frame-pointers=no',
+              '-Cllvm-args=-enable-dfa-jump-thread',
+              '-Ctarget-cpu=generic',
+              '-Ztune-cpu=cortex-a76',
+              '-Ctarget-feature=-crt-static',
+              '-Zplt=no',
+              '-Cforce-unwind-tables=no',
+              '-Lnative=/opt/static',
+              '-Clink-arg=--rtlib=compiler-rt',
+              '-Clink-arg=--unwindlib=libunwind',
+              '-Clink-arg=-fuse-ld=lld',
+              '-Clink-arg=-Wl,--gc-sections',
+              '-Clink-arg=-Wl,--icf=all',
+              '-Clink-arg=-Wl,-O2',
+              '-Clink-arg=-Wl,--as-needed',
+              '-Clink-arg=-Wl,--pack-dyn-relocs=relr',
+              '-Clink-arg=-Wl,-z,relro',
+              '-Clink-arg=-Wl,-z,now']" \
+            --config 'profile.release.opt-level=3' \
+            --config 'profile.release.lto="fat"' \
+            --config 'profile.release.codegen-units=1' \
+            --config 'profile.release.panic="abort"' \
+            --config 'profile.release.strip="symbols"' \
+            --config 'profile.release.debug=false' \
+            --config 'profile.release.debug-assertions=false' \
+            --config 'profile.release.overflow-checks=false' \
+            --config 'profile.release.incremental=false'
+          cp target/aarch64-unknown-linux-musl/release/arxumbra-subsystem "/w/$N"
+          llvm-readelf -d "/w/$N" >/tmp/needed
+          cat /tmp/needed
+          if grep -E 'libgcc|libstdc|libc\.so\.6' /tmp/needed; then exit 1; fi
+          BUILD
+
+          docker run --rm -i -v "$GITHUB_WORKSPACE:/w" -w /w chimeralinux/chimera sh -eux <<'TEST'
+          N=AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
+          apk update -q
+          apk upgrade -q
+          apk add -q chimera-repo-user
+          apk update -q
+          apk add -q vulkan-loader mesa-vulkan xserver-xorg-xvfb xwd imagemagick xdotool weston libx11 libxcursor libxrandr libxi libxkbcommon libxkbcommon-x11 xkeyboard-config
+          export XDG_RUNTIME_DIR=/tmp/xdg WGPU_BACKEND=vulkan DISPLAY=:99
           mkdir -m 700 "$XDG_RUNTIME_DIR"
-          Xvfb :99 -screen 0 1280x720x24 -wr -nolisten tcp >/tmp/xvfb.log 2>&1 &
+          Xvfb :99 -screen 0 1280x720x24 -wr -nolisten tcp &
           sleep 3
-          export DISPLAY=:99
-          pixels() { xwd -root -silent | magick xwd:- -format "%[fx:$1]" info:; }
-          alive() {
-            sleep 20
-            kill -0 $APP 2>/dev/null && return
-            STATUS=0; wait $APP || STATUS=$?
-            echo "application exited with status $STATUS"
-            apk add --no-cache strace >/dev/null
-            strace -f -e trace=openat,write ./AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0 2>&1 | grep -E 'ENOENT.*\.so|write\(2|SIG' | tail -n 60
-            exit 1
+          pixels() { xwd -root -silent | magick xwd:- -alpha off "$@" info:; }
+          check() {
+            sleep 3
+            kill -0 "$APP"
+            if [ "$1" = open ]; then
+              [ "$(pixels -gravity west -crop 30%x100%+0+0 -format '%[fx:minima>0&&maxima<0.5]')" = 1 ]
+              [ "$(pixels -gravity east -crop 60%x100%+0+0 -format '%[fx:maxima==0]')" = 1 ]
+            else
+              [ "$(pixels -format '%[fx:maxima==0]')" = 1 ]
+            fi
           }
-          test "$(pixels minima)" = 1
-          ./AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0 &
+          [ "$(pixels -format '%[fx:minima==1]')" = 1 ]
+          "./$N" &
           APP=$!
-          alive
-          test "$(pixels maxima)" = 0
-          kill $APP
-          echo 'X11: alive, every pixel black'
+          sleep 20
+          check open
+          timeout 60 xdotool search --sync --name Arxumbra windowfocus --sync
+          xdotool key Escape
+          check closed
+          xdotool key Escape
+          check open
+          kill "$APP"
           unset DISPLAY
-          weston --backend=headless --socket=wayland-smoke >/tmp/weston.log 2>&1 &
+          weston --backend=headless --socket=wayland-smoke &
           sleep 3
           export WAYLAND_DISPLAY=wayland-smoke
-          ./AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0 &
+          "./$N" &
           APP=$!
-          alive
-          kill $APP
-          echo 'Wayland: alive'
-          EOF
+          sleep 20
+          kill -0 "$APP"
+          kill "$APP"
+          TEST
+          HOST
+          sh -eux "$RUNNER_TEMP/build" </dev/null >"$RUNNER_TEMP/log" 2>&1 || { tail -n 300 "$RUNNER_TEMP/log"; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: AArch64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -439,84 +643,120 @@ jobs:
 
   j4:
     name: x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
-      - name: Toolchain (Alpine, Rust nightly, LLVM)
+      - name: Build
+        shell: sh
         run: |
-          env | grep -E '^CARGO_(TERM|INCREMENTAL|PROFILE)' > "$RUNNER_TEMP/cargo.env"
-          docker run -d --name build --env-file "$RUNNER_TEMP/cargo.env" -v "$PWD:/w" -w /w alpine:edge sleep infinity
-          docker exec -i build sh -eu <<'EOF'
-          apk add --no-cache curl clang lld llvm musl-dev compiler-rt llvm-libunwind-dev llvm-libunwind-static libgcc pkgconf wayland-dev
-          printf '#!/bin/sh\nexec clang --rtlib=compiler-rt --unwindlib=libunwind -fuse-ld=lld "$@"\n' > /usr/local/bin/llvm-cc
-          chmod +x /usr/local/bin/llvm-cc
-          ln -sf libunwind.so /usr/lib/libgcc_s.so
-          mkdir -p /opt/static && ln -s /usr/lib/libunwind.a /opt/static/libunwind.a
-          curl -fsSL --retry 5 -o /tmp/rustup-init https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-musl/rustup-init
+          cat >"$RUNNER_TEMP/build" <<'HOST'
+          docker run --rm -i -v "$GITHUB_WORKSPACE:/w" chimeralinux/chimera sh -eux <<'BUILD'
+          N=x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
+
+          apk update -q
+          apk upgrade -q
+          apk add -q curl libarchive-progs llvm-clang llvm-lld llvm-binutils llvm-runtimes-devel llvm-runtimes-devel-static musl-devel pkgconf wayland-devel
+
+          curl -fsSL --retry 5 -H 'authorization: Bearer ${{ github.token }}' https://api.github.com/repos/${{ github.repository }}/tarball/${{ github.sha }} -o /tmp/src.tar.gz
+          mkdir /src
+          bsdtar -xf /tmp/src.tar.gz -C /src --strip-components=1
+
+          # Rust's musl toolchain asks for libgcc_s: LLVM's libunwind answers, no GNU library exists here.
+          ln -s libunwind.so.1 /usr/lib/libgcc_s.so.1
+          ln -s libunwind.so.1 /usr/lib/libgcc_s.so
+          mkdir /opt/static
+          ln -s /usr/lib/libunwind.a /opt/static/libunwind.a
+
+          curl -fsSL --retry 5 https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-musl/rustup-init -o /tmp/rustup-init
           chmod +x /tmp/rustup-init
-          /tmp/rustup-init -y --profile minimal --default-toolchain nightly --component rust-src
-          EOF
-      - name: Build (release, build-std, dynamic musl)
-        env:
-          RUSTFLAGS: >-
-            ${{ env.HARD_RUSTFLAGS }}
-            -Ctarget-cpu=x86-64-v3
-            -Ctarget-feature=-crt-static
-            -Zplt=no
-            -Cforce-unwind-tables=no
-            -Lnative=/opt/static
-            -Clink-arg=-Wl,--gc-sections
-            -Clink-arg=-Wl,--icf=all
-            -Clink-arg=-Wl,-O2
-            -Clink-arg=-Wl,--as-needed
-            -Clink-arg=-Wl,--pack-dyn-relocs=relr
-            -Clink-arg=-Wl,-z,relro
-            -Clink-arg=-Wl,-z,now
-        run: |
-          docker exec -e RUSTFLAGS -i build sh -eu <<'EOF'
-          export PATH=/root/.cargo/bin:$PATH CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=llvm-cc CC=clang AR=llvm-ar
-          cargo build --release --bin arxumbra-subsystem --target x86_64-unknown-linux-musl -Zbuild-std=std,panic_abort -Zbuild-std-features=system-llvm-libunwind
-          cp target/x86_64-unknown-linux-musl/release/arxumbra-subsystem x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
-          llvm-readelf -d x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0 | grep NEEDED | tee /tmp/needed
-          if grep -E 'libgcc|libstdc|libc\.so\.6' /tmp/needed; then echo 'GNU runtime library linked'; exit 1; fi
-          EOF
-      - name: Launch test (clean Alpine, X11 pixels and Wayland)
-        run: |
-          docker run --rm -i -v "$PWD:/w" -w /w alpine:edge sh -eu <<'EOF'
-          apk add --no-cache xvfb xwd imagemagick vulkan-loader mesa-vulkan-swrast wayland-libs-client libx11 libxcursor libxrandr libxi libxkbcommon libxkbcommon-x11 xkeyboard-config weston weston-backend-headless weston-shell-desktop
-          export XDG_RUNTIME_DIR=/tmp/xdg WGPU_BACKEND=vulkan
+          /tmp/rustup-init -y -q --profile minimal --default-toolchain nightly --component rust-src
+          export PATH="/root/.cargo/bin:$PATH"
+
+          cd /src
+          cargo build -q --release --bin arxumbra-subsystem --target x86_64-unknown-linux-musl \
+            -Zbuild-std=std,panic_abort -Zbuild-std-features=system-llvm-libunwind \
+            --config "target.x86_64-unknown-linux-musl.linker='clang'" \
+            --config "target.x86_64-unknown-linux-musl.rustflags=[
+              '-Zunstable-options',
+              '-Cpanic=immediate-abort',
+              '-Zlocation-detail=none',
+              '-Cforce-frame-pointers=no',
+              '-Cllvm-args=-enable-dfa-jump-thread',
+              '-Ctarget-cpu=x86-64-v3',
+              '-Ctarget-feature=-crt-static',
+              '-Zplt=no',
+              '-Cforce-unwind-tables=no',
+              '-Lnative=/opt/static',
+              '-Clink-arg=--rtlib=compiler-rt',
+              '-Clink-arg=--unwindlib=libunwind',
+              '-Clink-arg=-fuse-ld=lld',
+              '-Clink-arg=-Wl,--gc-sections',
+              '-Clink-arg=-Wl,--icf=all',
+              '-Clink-arg=-Wl,-O2',
+              '-Clink-arg=-Wl,--as-needed',
+              '-Clink-arg=-Wl,--pack-dyn-relocs=relr',
+              '-Clink-arg=-Wl,-z,relro',
+              '-Clink-arg=-Wl,-z,now']" \
+            --config 'profile.release.opt-level=3' \
+            --config 'profile.release.lto="fat"' \
+            --config 'profile.release.codegen-units=1' \
+            --config 'profile.release.panic="abort"' \
+            --config 'profile.release.strip="symbols"' \
+            --config 'profile.release.debug=false' \
+            --config 'profile.release.debug-assertions=false' \
+            --config 'profile.release.overflow-checks=false' \
+            --config 'profile.release.incremental=false'
+          cp target/x86_64-unknown-linux-musl/release/arxumbra-subsystem "/w/$N"
+          llvm-readelf -d "/w/$N" >/tmp/needed
+          cat /tmp/needed
+          if grep -E 'libgcc|libstdc|libc\.so\.6' /tmp/needed; then exit 1; fi
+          BUILD
+
+          docker run --rm -i -v "$GITHUB_WORKSPACE:/w" -w /w chimeralinux/chimera sh -eux <<'TEST'
+          N=x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
+          apk update -q
+          apk upgrade -q
+          apk add -q chimera-repo-user
+          apk update -q
+          apk add -q vulkan-loader mesa-vulkan xserver-xorg-xvfb xwd imagemagick xdotool weston libx11 libxcursor libxrandr libxi libxkbcommon libxkbcommon-x11 xkeyboard-config
+          export XDG_RUNTIME_DIR=/tmp/xdg WGPU_BACKEND=vulkan DISPLAY=:99
           mkdir -m 700 "$XDG_RUNTIME_DIR"
-          Xvfb :99 -screen 0 1280x720x24 -wr -nolisten tcp >/tmp/xvfb.log 2>&1 &
+          Xvfb :99 -screen 0 1280x720x24 -wr -nolisten tcp &
           sleep 3
-          export DISPLAY=:99
-          pixels() { xwd -root -silent | magick xwd:- -format "%[fx:$1]" info:; }
-          alive() {
-            sleep 20
-            kill -0 $APP 2>/dev/null && return
-            STATUS=0; wait $APP || STATUS=$?
-            echo "application exited with status $STATUS"
-            apk add --no-cache strace >/dev/null
-            strace -f -e trace=openat,write ./x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0 2>&1 | grep -E 'ENOENT.*\.so|write\(2|SIG' | tail -n 60
-            exit 1
+          pixels() { xwd -root -silent | magick xwd:- -alpha off "$@" info:; }
+          check() {
+            sleep 3
+            kill -0 "$APP"
+            if [ "$1" = open ]; then
+              [ "$(pixels -gravity west -crop 30%x100%+0+0 -format '%[fx:minima>0&&maxima<0.5]')" = 1 ]
+              [ "$(pixels -gravity east -crop 60%x100%+0+0 -format '%[fx:maxima==0]')" = 1 ]
+            else
+              [ "$(pixels -format '%[fx:maxima==0]')" = 1 ]
+            fi
           }
-          test "$(pixels minima)" = 1
-          ./x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0 &
+          [ "$(pixels -format '%[fx:minima==1]')" = 1 ]
+          "./$N" &
           APP=$!
-          alive
-          test "$(pixels maxima)" = 0
-          kill $APP
-          echo 'X11: alive, every pixel black'
+          sleep 20
+          check open
+          timeout 60 xdotool search --sync --name Arxumbra windowfocus --sync
+          xdotool key Escape
+          check closed
+          xdotool key Escape
+          check open
+          kill "$APP"
           unset DISPLAY
-          weston --backend=headless --socket=wayland-smoke >/tmp/weston.log 2>&1 &
+          weston --backend=headless --socket=wayland-smoke &
           sleep 3
           export WAYLAND_DISPLAY=wayland-smoke
-          ./x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0 &
+          "./$N" &
           APP=$!
-          alive
-          kill $APP
-          echo 'Wayland: alive'
-          EOF
+          sleep 20
+          kill -0 "$APP"
+          kill "$APP"
+          TEST
+          HOST
+          sh -eux "$RUNNER_TEMP/build" </dev/null >"$RUNNER_TEMP/log" 2>&1 || { tail -n 300 "$RUNNER_TEMP/log"; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: x86_64-Linux-MUSL-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -526,28 +766,50 @@ jobs:
   j5:
     name: AArch64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
     if: false
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
-      - name: Toolchain (Rust nightly, LLVM tools)
+      - name: Build
+        shell: zsh -e {0}
         run: |
-          rustup toolchain install nightly --profile minimal --component rust-src --component llvm-tools --target aarch64-apple-darwin
-          rustup default nightly
-      - name: Build (release, build-std, ld64.lld)
-        run: |
-          BIN="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin"
-          export CC=clang AR="$BIN/llvm-ar"
-          export RUSTFLAGS="$HARD_RUSTFLAGS -Ctarget-cpu=apple-m1 -Clink-arg=-fuse-ld=$BIN/gcc-ld/ld64.lld -Clink-arg=-Wl,-dead_strip -Clink-arg=-Wl,--icf=all"
-          cargo build --release --bin arxumbra-subsystem --target aarch64-apple-darwin -Zbuild-std=std,panic_abort -Zbuild-std-features=
-          cp target/aarch64-apple-darwin/release/arxumbra-subsystem AArch64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
-      - name: Launch test
-        run: |
-          ./AArch64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0 &
+          cat >"$RUNNER_TEMP/build" <<'HOST'
+          N=AArch64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
+          curl -fsSL --retry 5 -H 'authorization: Bearer ${{ github.token }}' https://api.github.com/repos/${{ github.repository }}/tarball/${{ github.sha }} -o "$RUNNER_TEMP/src.tar.gz"
+          mkdir "$RUNNER_TEMP/src"
+          tar -xf "$RUNNER_TEMP/src.tar.gz" -C "$RUNNER_TEMP/src" --strip-components=1
+          cd "$RUNNER_TEMP/src"
+          rustup toolchain install nightly --profile minimal --component rust-src --component llvm-tools
+          TOOLS="$(rustc +nightly --print sysroot)/lib/rustlib/aarch64-apple-darwin/bin"
+          cargo +nightly build -q --release --bin arxumbra-subsystem --target aarch64-apple-darwin \
+            -Zbuild-std=std,panic_abort -Zbuild-std-features= \
+            --config "target.aarch64-apple-darwin.linker='clang'" \
+            --config "target.aarch64-apple-darwin.rustflags=[
+              '-Zunstable-options',
+              '-Cpanic=immediate-abort',
+              '-Zlocation-detail=none',
+              '-Cforce-frame-pointers=no',
+              '-Cllvm-args=-enable-dfa-jump-thread',
+              '-Ctarget-cpu=apple-m1',
+              '-Clink-arg=-fuse-ld=$TOOLS/gcc-ld/ld64.lld',
+              '-Clink-arg=-Wl,-dead_strip',
+              '-Clink-arg=-Wl,--icf=all']" \
+            --config 'profile.release.opt-level=3' \
+            --config 'profile.release.lto="fat"' \
+            --config 'profile.release.codegen-units=1' \
+            --config 'profile.release.panic="abort"' \
+            --config 'profile.release.strip="symbols"' \
+            --config 'profile.release.debug=false' \
+            --config 'profile.release.debug-assertions=false' \
+            --config 'profile.release.overflow-checks=false' \
+            --config 'profile.release.incremental=false'
+          cp target/aarch64-apple-darwin/release/arxumbra-subsystem "$GITHUB_WORKSPACE/$N"
+          "$GITHUB_WORKSPACE/$N" &
           APP=$!
           sleep 25
           kill -0 $APP
           kill $APP
+          HOST
+          zsh -eux "$RUNNER_TEMP/build" </dev/null >"$RUNNER_TEMP/log" 2>&1 || { tail -n 300 "$RUNNER_TEMP/log"; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: AArch64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -557,28 +819,50 @@ jobs:
   j6:
     name: x86_64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
     if: false
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
-      - name: Toolchain (Rust nightly, LLVM tools)
+      - name: Build
+        shell: zsh -e {0}
         run: |
-          rustup toolchain install nightly --profile minimal --component rust-src --component llvm-tools --target x86_64-apple-darwin
-          rustup default nightly
-      - name: Build (release, build-std, ld64.lld)
-        run: |
-          BIN="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin"
-          export CC=clang AR="$BIN/llvm-ar"
-          export RUSTFLAGS="$HARD_RUSTFLAGS -Ctarget-cpu=x86-64-v3 -Clink-arg=-fuse-ld=$BIN/gcc-ld/ld64.lld -Clink-arg=-Wl,-dead_strip -Clink-arg=-Wl,--icf=all"
-          cargo build --release --bin arxumbra-subsystem --target x86_64-apple-darwin -Zbuild-std=std,panic_abort -Zbuild-std-features=
-          cp target/x86_64-apple-darwin/release/arxumbra-subsystem x86_64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
-      - name: Launch test
-        run: |
-          ./x86_64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0 &
+          cat >"$RUNNER_TEMP/build" <<'HOST'
+          N=x86_64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
+          curl -fsSL --retry 5 -H 'authorization: Bearer ${{ github.token }}' https://api.github.com/repos/${{ github.repository }}/tarball/${{ github.sha }} -o "$RUNNER_TEMP/src.tar.gz"
+          mkdir "$RUNNER_TEMP/src"
+          tar -xf "$RUNNER_TEMP/src.tar.gz" -C "$RUNNER_TEMP/src" --strip-components=1
+          cd "$RUNNER_TEMP/src"
+          rustup toolchain install nightly --profile minimal --component rust-src --component llvm-tools
+          TOOLS="$(rustc +nightly --print sysroot)/lib/rustlib/x86_64-apple-darwin/bin"
+          cargo +nightly build -q --release --bin arxumbra-subsystem --target x86_64-apple-darwin \
+            -Zbuild-std=std,panic_abort -Zbuild-std-features= \
+            --config "target.x86_64-apple-darwin.linker='clang'" \
+            --config "target.x86_64-apple-darwin.rustflags=[
+              '-Zunstable-options',
+              '-Cpanic=immediate-abort',
+              '-Zlocation-detail=none',
+              '-Cforce-frame-pointers=no',
+              '-Cllvm-args=-enable-dfa-jump-thread',
+              '-Ctarget-cpu=x86-64-v3',
+              '-Clink-arg=-fuse-ld=$TOOLS/gcc-ld/ld64.lld',
+              '-Clink-arg=-Wl,-dead_strip',
+              '-Clink-arg=-Wl,--icf=all']" \
+            --config 'profile.release.opt-level=3' \
+            --config 'profile.release.lto="fat"' \
+            --config 'profile.release.codegen-units=1' \
+            --config 'profile.release.panic="abort"' \
+            --config 'profile.release.strip="symbols"' \
+            --config 'profile.release.debug=false' \
+            --config 'profile.release.debug-assertions=false' \
+            --config 'profile.release.overflow-checks=false' \
+            --config 'profile.release.incremental=false'
+          cp target/x86_64-apple-darwin/release/arxumbra-subsystem "$GITHUB_WORKSPACE/$N"
+          "$GITHUB_WORKSPACE/$N" &
           APP=$!
           sleep 25
           kill -0 $APP
           kill $APP
+          HOST
+          zsh -eux "$RUNNER_TEMP/build" </dev/null >"$RUNNER_TEMP/log" 2>&1 || { tail -n 300 "$RUNNER_TEMP/log"; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: x86_64-Apple-Darwin-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -590,76 +874,96 @@ jobs:
     runs-on: windows-11-arm
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
-      - name: Toolchain (Rust nightly, LLVM 23.1.8)
+      - name: Build
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $log = "$env:RUNNER_TEMP\log"
+          try { & {
+          $N = 'AArch64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0'
+
+          Set-Location $env:RUNNER_TEMP
+          curl.exe -fsSL --retry 5 -H 'authorization: Bearer ${{ github.token }}' https://api.github.com/repos/${{ github.repository }}/tarball/${{ github.sha }} -o src.tar.gz
+          New-Item -ItemType Directory src | Out-Null
+          & "$env:SystemRoot\System32\tar.exe" -xf src.tar.gz -C src --strip-components=1
+
           if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) {
-            curl.exe -fsSL --retry 5 -o "$env:RUNNER_TEMP\rustup-init.exe" https://static.rust-lang.org/rustup/dist/aarch64-pc-windows-msvc/rustup-init.exe
-            & "$env:RUNNER_TEMP\rustup-init.exe" -y --default-toolchain none
-            "$env:USERPROFILE\.cargo\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+            curl.exe -fsSL --retry 5 -o rustup-init.exe https://static.rust-lang.org/rustup/dist/aarch64-pc-windows-msvc/rustup-init.exe
+            .\rustup-init.exe -y -q --default-toolchain none
             $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
           }
           rustup toolchain install nightly-aarch64-pc-windows-msvc --profile minimal --component rust-src
-          rustup default nightly-aarch64-pc-windows-msvc
-          curl.exe -fsSL --retry 5 -o "$env:RUNNER_TEMP\llvm.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/clang+llvm-23.1.8-aarch64-pc-windows-msvc.tar.xz
-          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\llvm" | Out-Null
-          tar -xJf "$env:RUNNER_TEMP\llvm.tar.xz" -C "$env:RUNNER_TEMP\llvm" --strip-components=1
-      - name: Build (release, build-std, lld-link)
-        shell: cmd
-        env:
-          RUSTFLAGS: >-
-            ${{ env.HARD_RUSTFLAGS }}
-            -Ctarget-cpu=generic
-            -Ztune-cpu=cortex-a76
-            -Ctarget-feature=+crt-static,+lse
-            -Clink-arg=/OPT:REF
-            -Clink-arg=/OPT:ICF
-            -Clink-arg=/INCREMENTAL:NO
-        run: |
-          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set "VS=%%i"
-          call "%VS%\VC\Auxiliary\Build\vcvarsall.bat" arm64 || exit /b 1
-          set "CC=%RUNNER_TEMP%\llvm\bin\clang-cl.exe"
-          set "AR=%RUNNER_TEMP%\llvm\bin\llvm-lib.exe"
-          set "CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_LINKER=%RUNNER_TEMP%\llvm\bin\lld-link.exe"
-          cargo build --release --bin arxumbra-subsystem --target aarch64-pc-windows-msvc -Zbuild-std=std,panic_abort -Zbuild-std-features= || exit /b 1
-          copy target\aarch64-pc-windows-msvc\release\arxumbra-subsystem.exe AArch64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.exe
-      - name: Launch test (window alive, client pixels black)
-        shell: pwsh
-        run: |
+
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" arm64 >nul && set" | ForEach-Object { $key, $value = $_ -split '=', 2; if ($key) { Set-Item "env:$key" $value } }
+
+          Set-Location src
+          $flags = @(
+            '-Zunstable-options', '-Cpanic=immediate-abort', '-Zlocation-detail=none', '-Cforce-frame-pointers=no', '-Cllvm-args=-enable-dfa-jump-thread'
+            '-Ctarget-cpu=generic', '-Ztune-cpu=cortex-a76', '-Ctarget-feature=+crt-static,+lse'
+            '-Clink-arg=/OPT:REF', '-Clink-arg=/OPT:ICF', '-Clink-arg=/INCREMENTAL:NO'
+          ) | ForEach-Object { "'$_'" }
+          cargo +nightly-aarch64-pc-windows-msvc build -q --release --bin arxumbra-subsystem --target aarch64-pc-windows-msvc `
+            '-Zbuild-std=std,panic_abort' '-Zbuild-std-features=' `
+            --config "target.aarch64-pc-windows-msvc.linker='rust-lld'" `
+            --config "target.aarch64-pc-windows-msvc.rustflags=[$($flags -join ',')]" `
+            --config "profile.release.opt-level=3" `
+            --config "profile.release.lto='fat'" `
+            --config "profile.release.codegen-units=1" `
+            --config "profile.release.panic='abort'" `
+            --config "profile.release.strip='symbols'" `
+            --config "profile.release.debug=false" `
+            --config "profile.release.debug-assertions=false" `
+            --config "profile.release.overflow-checks=false" `
+            --config "profile.release.incremental=false"
+          $exe = "$env:GITHUB_WORKSPACE\$N.exe"
+          Copy-Item target\aarch64-pc-windows-msvc\release\arxumbra-subsystem.exe $exe
+
           Add-Type -AssemblyName System.Drawing, System.Windows.Forms
           Add-Type @'
           using System;
           using System.Runtime.InteropServices;
           public static class Win {
             [StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
+            [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
             [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
             [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr window, ref Point point);
+            [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window, out Rect rect);
             [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int cx, int cy, uint flags);
-            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+            [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
           }
           '@
           [Win]::SetProcessDPIAware() | Out-Null
           # The hosted ARM64 image keeps the first-logon OOBE screen on top of the desktop.
           Get-Process WWAHost, UserOOBEBroker, msoobe -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           Start-Sleep 5
-          $app = Start-Process -FilePath .\AArch64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.exe -PassThru -RedirectStandardError stderr.txt
+          $app = Start-Process -FilePath $exe -PassThru -RedirectStandardError "$env:RUNNER_TEMP\stderr.txt"
           Start-Sleep 30
           $app.Refresh()
-          if ($app.HasExited) { Get-Content stderr.txt; throw "application exited with code $($app.ExitCode)" }
+          if ($app.HasExited) { Get-Content "$env:RUNNER_TEMP\stderr.txt"; throw "application exited with code $($app.ExitCode)" }
           if ($app.MainWindowHandle -eq 0) { throw 'application has no window' }
-          [Win]::SetWindowPos($app.MainWindowHandle, [IntPtr](-1), 0, 0, 0, 0, 0x41) | Out-Null
+          $window = $app.MainWindowHandle
+          [Win]::SetWindowPos($window, [IntPtr](-1), 0, 0, 0, 0, 0x41) | Out-Null
           Start-Sleep 5
           $origin = New-Object Win+Point
-          [Win]::ClientToScreen($app.MainWindowHandle, [ref]$origin) | Out-Null
-          $bitmap = New-Object System.Drawing.Bitmap 64, 64
-          [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($origin.X + 100, $origin.Y + 100, 0, 0, $bitmap.Size)
-          $lit = 0
-          foreach ($x in 0..63) { foreach ($y in 0..63) { $c = $bitmap.GetPixel($x, $y); if ($c.R -or $c.G -or $c.B) { $lit++ } } }
-          "window '$($app.MainWindowTitle)' handle $($app.MainWindowHandle), foreground $([Win]::GetForegroundWindow()), client origin $($origin.X),$($origin.Y)"
-          "sample colour: $($bitmap.GetPixel(32, 32))"
-          Get-Content stderr.txt -ErrorAction SilentlyContinue
-          if ($lit) {
+          [Win]::ClientToScreen($window, [ref]$origin) | Out-Null
+          $rect = New-Object Win+Rect
+          [Win]::GetClientRect($window, [ref]$rect) | Out-Null
+          "client $($rect.Right)x$($rect.Bottom) at $($origin.X),$($origin.Y)"
+          # A real click gives the window the keyboard focus.
+          [Win]::SetCursorPos($origin.X + [int]($rect.Right * 0.55), $origin.Y + [int]($rect.Bottom * 0.5)) | Out-Null
+          [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+          [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+
+          function Get-Sample($fraction) {
+            $bitmap = New-Object System.Drawing.Bitmap 1, 1
+            [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($origin.X + [int]($rect.Right * $fraction), $origin.Y + [int]($rect.Bottom / 2), 0, 0, $bitmap.Size)
+            $bitmap.GetPixel(0, 0)
+          }
+          function Save-Shot {
             $size = [System.Windows.Forms.SystemInformation]::VirtualScreen.Size
             $full = New-Object System.Drawing.Bitmap $size.Width, $size.Height
             [System.Drawing.Graphics]::FromImage($full).CopyFromScreen(0, 0, 0, 0, $size)
@@ -668,9 +972,34 @@ jobs:
             $small.Save($buffer, [System.Drawing.Imaging.ImageFormat]::Png)
             "SHOT $([Convert]::ToBase64String($buffer.ToArray()))"
           }
+          function Test-Menu([bool]$open, [string]$label) {
+            Start-Sleep 5
+            $app.Refresh()
+            if ($app.HasExited) { Get-Content "$env:RUNNER_TEMP\stderr.txt"; throw "$label - application exited with code $($app.ExitCode)" }
+            $wrong = @()
+            foreach ($x in 0.05, 0.2, 0.3, 0.4, 0.55, 0.7) {
+              $c = Get-Sample $x
+              $grey = $c.R -gt 0 -and $c.G -gt 0 -and $c.B -gt 0 -and $c.R -lt 128
+              $black = -not ($c.R -or $c.G -or $c.B)
+              $good = if ($open -and $x -lt 0.33) { $grey } else { $black }
+              if (-not $good) { $wrong += "$x=$($c.R),$($c.G),$($c.B)" }
+            }
+            "$label $wrong"
+            if ($wrong) { Save-Shot; Get-Content "$env:RUNNER_TEMP\stderr.txt"; throw "$label failed: $wrong" }
+          }
+          function Send-Escape {
+            [Win]::keybd_event(0x1B, 0x01, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 100
+            [Win]::keybd_event(0x1B, 0x01, 2, [UIntPtr]::Zero)
+          }
+          Test-Menu $true 'start: menu shown'
+          Send-Escape
+          Test-Menu $false 'escape: menu hidden'
+          Send-Escape
+          Test-Menu $true 'escape: menu shown'
           Stop-Process -Id $app.Id
-          "non-black pixels: $lit"
-          if ($lit) { throw 'window is not black' }
+          } *> $log }
+          catch { Get-Content $log -Tail 300; throw }
       - uses: actions/upload-artifact@v7
         with:
           name: AArch64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
@@ -679,69 +1008,91 @@ jobs:
 
   j8:
     name: x86_64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
-      - name: Toolchain (Rust nightly, LLVM 23.1.7)
+      - name: Build
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $log = "$env:RUNNER_TEMP\log"
+          try { & {
+          $N = 'x86_64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0'
+
+          Set-Location $env:RUNNER_TEMP
+          curl.exe -fsSL --retry 5 -H 'authorization: Bearer ${{ github.token }}' https://api.github.com/repos/${{ github.repository }}/tarball/${{ github.sha }} -o src.tar.gz
+          New-Item -ItemType Directory src | Out-Null
+          & "$env:SystemRoot\System32\tar.exe" -xf src.tar.gz -C src --strip-components=1
+
           rustup toolchain install nightly-x86_64-pc-windows-msvc --profile minimal --component rust-src
-          rustup default nightly-x86_64-pc-windows-msvc
-          curl.exe -fsSL --retry 5 -o "$env:RUNNER_TEMP\llvm.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/clang+llvm-23.1.7-x86_64-pc-windows-msvc.tar.xz
-          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\llvm" | Out-Null
-          tar -xJf "$env:RUNNER_TEMP\llvm.tar.xz" -C "$env:RUNNER_TEMP\llvm" --strip-components=1
-      - name: Build (release, build-std, lld-link)
-        shell: cmd
-        env:
-          RUSTFLAGS: >-
-            ${{ env.HARD_RUSTFLAGS }}
-            -Ctarget-cpu=x86-64-v3
-            -Ctarget-feature=+crt-static
-            -Clink-arg=/OPT:REF
-            -Clink-arg=/OPT:ICF
-            -Clink-arg=/INCREMENTAL:NO
-        run: |
-          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set "VS=%%i"
-          call "%VS%\VC\Auxiliary\Build\vcvarsall.bat" amd64 || exit /b 1
-          set "CC=%RUNNER_TEMP%\llvm\bin\clang-cl.exe"
-          set "AR=%RUNNER_TEMP%\llvm\bin\llvm-lib.exe"
-          set "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=%RUNNER_TEMP%\llvm\bin\lld-link.exe"
-          cargo build --release --bin arxumbra-subsystem --target x86_64-pc-windows-msvc -Zbuild-std=std,panic_abort -Zbuild-std-features= || exit /b 1
-          copy target\x86_64-pc-windows-msvc\release\arxumbra-subsystem.exe x86_64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.exe
-      - name: Launch test (window alive, client pixels black)
-        shell: pwsh
-        run: |
+
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" amd64 >nul && set" | ForEach-Object { $key, $value = $_ -split '=', 2; if ($key) { Set-Item "env:$key" $value } }
+
+          Set-Location src
+          $flags = @(
+            '-Zunstable-options', '-Cpanic=immediate-abort', '-Zlocation-detail=none', '-Cforce-frame-pointers=no', '-Cllvm-args=-enable-dfa-jump-thread'
+            '-Ctarget-cpu=x86-64-v3', '-Ctarget-feature=+crt-static'
+            '-Clink-arg=/OPT:REF', '-Clink-arg=/OPT:ICF', '-Clink-arg=/INCREMENTAL:NO'
+          ) | ForEach-Object { "'$_'" }
+          cargo +nightly-x86_64-pc-windows-msvc build -q --release --bin arxumbra-subsystem --target x86_64-pc-windows-msvc `
+            '-Zbuild-std=std,panic_abort' '-Zbuild-std-features=' `
+            --config "target.x86_64-pc-windows-msvc.linker='rust-lld'" `
+            --config "target.x86_64-pc-windows-msvc.rustflags=[$($flags -join ',')]" `
+            --config "profile.release.opt-level=3" `
+            --config "profile.release.lto='fat'" `
+            --config "profile.release.codegen-units=1" `
+            --config "profile.release.panic='abort'" `
+            --config "profile.release.strip='symbols'" `
+            --config "profile.release.debug=false" `
+            --config "profile.release.debug-assertions=false" `
+            --config "profile.release.overflow-checks=false" `
+            --config "profile.release.incremental=false"
+          $exe = "$env:GITHUB_WORKSPACE\$N.exe"
+          Copy-Item target\x86_64-pc-windows-msvc\release\arxumbra-subsystem.exe $exe
+
           Add-Type -AssemblyName System.Drawing, System.Windows.Forms
           Add-Type @'
           using System;
           using System.Runtime.InteropServices;
           public static class Win {
             [StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
+            [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
             [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
             [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr window, ref Point point);
+            [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window, out Rect rect);
             [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int cx, int cy, uint flags);
-            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+            [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
           }
           '@
           [Win]::SetProcessDPIAware() | Out-Null
-          $app = Start-Process -FilePath .\x86_64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0.exe -PassThru -RedirectStandardError stderr.txt
+          $app = Start-Process -FilePath $exe -PassThru -RedirectStandardError "$env:RUNNER_TEMP\stderr.txt"
           Start-Sleep 30
           $app.Refresh()
-          if ($app.HasExited) { Get-Content stderr.txt; throw "application exited with code $($app.ExitCode)" }
+          if ($app.HasExited) { Get-Content "$env:RUNNER_TEMP\stderr.txt"; throw "application exited with code $($app.ExitCode)" }
           if ($app.MainWindowHandle -eq 0) { throw 'application has no window' }
-          [Win]::SetWindowPos($app.MainWindowHandle, [IntPtr](-1), 0, 0, 0, 0, 0x41) | Out-Null
+          $window = $app.MainWindowHandle
+          [Win]::SetWindowPos($window, [IntPtr](-1), 0, 0, 0, 0, 0x41) | Out-Null
           Start-Sleep 5
           $origin = New-Object Win+Point
-          [Win]::ClientToScreen($app.MainWindowHandle, [ref]$origin) | Out-Null
-          $bitmap = New-Object System.Drawing.Bitmap 64, 64
-          [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($origin.X + 100, $origin.Y + 100, 0, 0, $bitmap.Size)
-          $lit = 0
-          foreach ($x in 0..63) { foreach ($y in 0..63) { $c = $bitmap.GetPixel($x, $y); if ($c.R -or $c.G -or $c.B) { $lit++ } } }
-          "window '$($app.MainWindowTitle)' handle $($app.MainWindowHandle), foreground $([Win]::GetForegroundWindow()), client origin $($origin.X),$($origin.Y)"
-          "sample colour: $($bitmap.GetPixel(32, 32))"
-          Get-Content stderr.txt -ErrorAction SilentlyContinue
-          if ($lit) {
+          [Win]::ClientToScreen($window, [ref]$origin) | Out-Null
+          $rect = New-Object Win+Rect
+          [Win]::GetClientRect($window, [ref]$rect) | Out-Null
+          "client $($rect.Right)x$($rect.Bottom) at $($origin.X),$($origin.Y)"
+          # A real click gives the window the keyboard focus.
+          [Win]::SetCursorPos($origin.X + [int]($rect.Right * 0.55), $origin.Y + [int]($rect.Bottom * 0.5)) | Out-Null
+          [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+          [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+
+          function Get-Sample($fraction) {
+            $bitmap = New-Object System.Drawing.Bitmap 1, 1
+            [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($origin.X + [int]($rect.Right * $fraction), $origin.Y + [int]($rect.Bottom / 2), 0, 0, $bitmap.Size)
+            $bitmap.GetPixel(0, 0)
+          }
+          function Save-Shot {
             $size = [System.Windows.Forms.SystemInformation]::VirtualScreen.Size
             $full = New-Object System.Drawing.Bitmap $size.Width, $size.Height
             [System.Drawing.Graphics]::FromImage($full).CopyFromScreen(0, 0, 0, 0, $size)
@@ -750,9 +1101,34 @@ jobs:
             $small.Save($buffer, [System.Drawing.Imaging.ImageFormat]::Png)
             "SHOT $([Convert]::ToBase64String($buffer.ToArray()))"
           }
+          function Test-Menu([bool]$open, [string]$label) {
+            Start-Sleep 5
+            $app.Refresh()
+            if ($app.HasExited) { Get-Content "$env:RUNNER_TEMP\stderr.txt"; throw "$label - application exited with code $($app.ExitCode)" }
+            $wrong = @()
+            foreach ($x in 0.05, 0.2, 0.3, 0.4, 0.55, 0.7) {
+              $c = Get-Sample $x
+              $grey = $c.R -gt 0 -and $c.G -gt 0 -and $c.B -gt 0 -and $c.R -lt 128
+              $black = -not ($c.R -or $c.G -or $c.B)
+              $good = if ($open -and $x -lt 0.33) { $grey } else { $black }
+              if (-not $good) { $wrong += "$x=$($c.R),$($c.G),$($c.B)" }
+            }
+            "$label $wrong"
+            if ($wrong) { Save-Shot; Get-Content "$env:RUNNER_TEMP\stderr.txt"; throw "$label failed: $wrong" }
+          }
+          function Send-Escape {
+            [Win]::keybd_event(0x1B, 0x01, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 100
+            [Win]::keybd_event(0x1B, 0x01, 2, [UIntPtr]::Zero)
+          }
+          Test-Menu $true 'start: menu shown'
+          Send-Escape
+          Test-Menu $false 'escape: menu hidden'
+          Send-Escape
+          Test-Menu $true 'escape: menu shown'
           Stop-Process -Id $app.Id
-          "non-black pixels: $lit"
-          if ($lit) { throw 'window is not black' }
+          } *> $log }
+          catch { Get-Content $log -Tail 300; throw }
       - uses: actions/upload-artifact@v7
         with:
           name: x86_64-Windows-MSVC-Subsystem-for-Arxumbra-Daylight-v0.0.0.0.0.0-s0
