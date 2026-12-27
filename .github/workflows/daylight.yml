@@ -17,6 +17,7 @@ jobs:
           ls -l /usr/lib/libunwind* /usr/lib/libgcc* 2>&1 || true
           ls /usr/share/vulkan/icd.d
           ln -s libunwind.so.1 /usr/lib/libgcc_s.so.1
+          ln -s libunwind.so.1 /usr/lib/libgcc_s.so
           curl -fsSL -o /tmp/rustup-init https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-musl/rustup-init
           chmod +x /tmp/rustup-init
           /tmp/rustup-init -y -q --profile minimal --default-toolchain nightly
@@ -27,6 +28,7 @@ jobs:
           clang -print-resource-dir; clang --version | head -1; command -v magick chromium Xvfb weston xdotool xwd
           PROBE
       - shell: sh
+        if: always()
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list 2>/dev/null | grep -E 'platforms;android-(37|38)|build-tools;(37|38)|ndk;30|system-images;android-(37|38)[^ ]*x86_64' | cut -c1-90
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" >/dev/null
