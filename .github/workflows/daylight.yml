@@ -43,6 +43,7 @@ jobs:
           cargo build -q --release --bin arxumbra-subsystem --target wasm32-unknown-unknown \
             -Zbuild-std=std,panic_abort -Zbuild-std-features= \
             --config "target.x86_64-unknown-linux-musl.linker='clang'" \
+            --config "target.wasm32-unknown-unknown.linker='wasm-ld'" \
             --config "target.wasm32-unknown-unknown.rustflags=[
               '-Zunstable-options',
               '-Cpanic=immediate-abort',
@@ -231,6 +232,9 @@ jobs:
           mkdir -p /tmp/res/lib
           cp -R "$(clang -print-resource-dir)/include" /tmp/res/include
           cp -R /ndk/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/*/lib/linux /tmp/res/lib/linux
+          # blake3 and android-activity carry C: clang builds it against the same NDK sysroot.
+          export CC_aarch64_linux_android=clang AR_aarch64_linux_android=llvm-ar
+          export CFLAGS_aarch64_linux_android='--target=aarch64-linux-android24 --sysroot=/ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot -resource-dir=/tmp/res'
 
           cd /src
           cargo rustc -q --release --lib --crate-type cdylib --target aarch64-linux-android \
@@ -400,6 +404,9 @@ jobs:
           mkdir -p /tmp/res/lib
           cp -R "$(clang -print-resource-dir)/include" /tmp/res/include
           cp -R /ndk/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/*/lib/linux /tmp/res/lib/linux
+          # blake3 and android-activity carry C: clang builds it against the same NDK sysroot.
+          export CC_x86_64_linux_android=clang AR_x86_64_linux_android=llvm-ar
+          export CFLAGS_x86_64_linux_android='--target=x86_64-linux-android24 --sysroot=/ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot -resource-dir=/tmp/res'
 
           cd /src
           cargo rustc -q --release --lib --crate-type cdylib --target x86_64-linux-android \
@@ -559,7 +566,7 @@ jobs:
           curl -fsSL --retry 5 https://static.rust-lang.org/rustup/dist/aarch64-unknown-linux-musl/rustup-init -o /tmp/rustup-init
           chmod +x /tmp/rustup-init
           /tmp/rustup-init -y -q --profile minimal --default-toolchain nightly --component rust-src
-          export PATH="/root/.cargo/bin:$PATH"
+          export PATH="/root/.cargo/bin:$PATH" CC=clang AR=llvm-ar
 
           cd /src
           cargo build -q --release --bin arxumbra-subsystem --target aarch64-unknown-linux-musl \
@@ -682,7 +689,7 @@ jobs:
           curl -fsSL --retry 5 https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-musl/rustup-init -o /tmp/rustup-init
           chmod +x /tmp/rustup-init
           /tmp/rustup-init -y -q --profile minimal --default-toolchain nightly --component rust-src
-          export PATH="/root/.cargo/bin:$PATH"
+          export PATH="/root/.cargo/bin:$PATH" CC=clang AR=llvm-ar
 
           cd /src
           cargo build -q --release --bin arxumbra-subsystem --target x86_64-unknown-linux-musl \
@@ -899,6 +906,9 @@ jobs:
           curl.exe -fsSL --retry 5 -H 'authorization: Bearer ${{ github.token }}' https://api.github.com/repos/${{ github.repository }}/tarball/${{ github.sha }} -o src.tar.gz
           New-Item -ItemType Directory src | Out-Null
           & "$env:SystemRoot\System32\tar.exe" -xf src.tar.gz -C src --strip-components=1
+          curl.exe -fsSL --retry 5 -o llvm.tar.xz https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/clang+llvm-23.1.8-aarch64-pc-windows-msvc.tar.xz
+          New-Item -ItemType Directory llvm | Out-Null
+          & "$env:SystemRoot\System32\tar.exe" -xf llvm.tar.xz -C llvm --strip-components=1
 
           if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) {
             curl.exe -fsSL --retry 5 -o rustup-init.exe https://static.rust-lang.org/rustup/dist/aarch64-pc-windows-msvc/rustup-init.exe
@@ -910,6 +920,8 @@ jobs:
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
           cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" arm64 >nul && set" | ForEach-Object { $key, $value = $_ -split '=', 2; if ($key) { Set-Item "env:$key" $value } }
 
+          $env:CC = "$env:RUNNER_TEMP\llvm\bin\clang-cl.exe"
+          $env:AR = "$env:RUNNER_TEMP\llvm\bin\llvm-lib.exe"
           Set-Location src
           $flags = @(
             '-Zunstable-options', '-Cpanic=immediate-abort', '-Zlocation-detail=none', '-Cforce-frame-pointers=no', '-Cllvm-args=-enable-dfa-jump-thread'
