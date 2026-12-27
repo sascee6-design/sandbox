@@ -30,6 +30,10 @@ jobs:
           mkdir /src
           bsdtar -xf /tmp/src.tar.gz -C /src --strip-components=1
 
+          # Rust's musl toolchain asks for libgcc_s: LLVM's libunwind answers, no GNU library exists here.
+          ln -s libunwind.so.1 /usr/lib/libgcc_s.so.1
+          ln -s libunwind.so.1 /usr/lib/libgcc_s.so
+
           curl -fsSL --retry 5 https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-musl/rustup-init -o /tmp/rustup-init
           chmod +x /tmp/rustup-init
           /tmp/rustup-init -y -q --profile minimal --default-toolchain nightly --component rust-src
@@ -215,6 +219,10 @@ jobs:
           mkdir /src
           bsdtar -xf /tmp/src.tar.gz -C /src --strip-components=1
 
+          # Rust's musl toolchain asks for libgcc_s: LLVM's libunwind answers, no GNU library exists here.
+          ln -s libunwind.so.1 /usr/lib/libgcc_s.so.1
+          ln -s libunwind.so.1 /usr/lib/libgcc_s.so
+
           curl -fsSL --retry 5 https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-musl/rustup-init -o /tmp/rustup-init
           chmod +x /tmp/rustup-init
           /tmp/rustup-init -y -q --profile minimal --default-toolchain nightly --component rust-src
@@ -380,6 +388,10 @@ jobs:
           mkdir /src
           bsdtar -xf /tmp/src.tar.gz -C /src --strip-components=1
 
+          # Rust's musl toolchain asks for libgcc_s: LLVM's libunwind answers, no GNU library exists here.
+          ln -s libunwind.so.1 /usr/lib/libgcc_s.so.1
+          ln -s libunwind.so.1 /usr/lib/libgcc_s.so
+
           curl -fsSL --retry 5 https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-musl/rustup-init -o /tmp/rustup-init
           chmod +x /tmp/rustup-init
           /tmp/rustup-init -y -q --profile minimal --default-toolchain nightly --component rust-src
@@ -541,7 +553,7 @@ jobs:
           # Rust's musl toolchain asks for libgcc_s: LLVM's libunwind answers, no GNU library exists here.
           ln -s libunwind.so.1 /usr/lib/libgcc_s.so.1
           ln -s libunwind.so.1 /usr/lib/libgcc_s.so
-          mkdir /opt/static
+          mkdir -p /opt/static
           ln -s /usr/lib/libunwind.a /opt/static/libunwind.a
 
           curl -fsSL --retry 5 https://static.rust-lang.org/rustup/dist/aarch64-unknown-linux-musl/rustup-init -o /tmp/rustup-init
@@ -664,7 +676,7 @@ jobs:
           # Rust's musl toolchain asks for libgcc_s: LLVM's libunwind answers, no GNU library exists here.
           ln -s libunwind.so.1 /usr/lib/libgcc_s.so.1
           ln -s libunwind.so.1 /usr/lib/libgcc_s.so
-          mkdir /opt/static
+          mkdir -p /opt/static
           ln -s /usr/lib/libunwind.a /opt/static/libunwind.a
 
           curl -fsSL --retry 5 https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-musl/rustup-init -o /tmp/rustup-init
@@ -946,6 +958,8 @@ jobs:
           if ($app.HasExited) { Get-Content "$env:RUNNER_TEMP\stderr.txt"; throw "application exited with code $($app.ExitCode)" }
           if ($app.MainWindowHandle -eq 0) { throw 'application has no window' }
           $window = $app.MainWindowHandle
+          # The same image then opens the Start menu over every window; ending its host closes it.
+          Get-Process StartMenuExperienceHost, SearchHost -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           [Win]::SetWindowPos($window, [IntPtr](-1), 0, 0, 0, 0, 0x41) | Out-Null
           Start-Sleep 5
           $origin = New-Object Win+Point
