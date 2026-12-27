@@ -73,7 +73,8 @@ jobs:
           curl -fsSL --retry 5 https://github.com/WebAssembly/binaryen/archive/refs/tags/version_134.tar.gz -o /tmp/binaryen.tar.gz
           mkdir /tmp/binaryen
           bsdtar -xf /tmp/binaryen.tar.gz -C /tmp/binaryen --strip-components=1
-          cmake -G Ninja -S /tmp/binaryen -B /tmp/binaryen/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DBUILD_TESTS=OFF -DENABLE_WERROR=OFF
+          # musl gives threads a small stack and wasm-opt recurses deeply: ask for 8 MiB.
+          cmake -G Ninja -S /tmp/binaryen -B /tmp/binaryen/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DBUILD_TESTS=OFF -DENABLE_WERROR=OFF -DCMAKE_EXE_LINKER_FLAGS=-Wl,-z,stack-size=8388608
           ninja -C /tmp/binaryen/build wasm-opt
           /tmp/binaryen/build/bin/wasm-opt -O4 --converge \
             --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext \
@@ -231,6 +232,8 @@ jobs:
 
           mkdir -p /tmp/res/lib
           cp -R "$(clang -print-resource-dir)/include" /tmp/res/include
+          # Chimera's clang pre-includes this header on every Linux triple; bionic has none, so hand it an empty one.
+          : >/tmp/res/include/stdc-predef.h
           cp -R /ndk/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/*/lib/linux /tmp/res/lib/linux
           # blake3 and android-activity carry C: clang builds it against the same NDK sysroot.
           export CC_aarch64_linux_android=clang AR_aarch64_linux_android=llvm-ar
@@ -403,6 +406,8 @@ jobs:
 
           mkdir -p /tmp/res/lib
           cp -R "$(clang -print-resource-dir)/include" /tmp/res/include
+          # Chimera's clang pre-includes this header on every Linux triple; bionic has none, so hand it an empty one.
+          : >/tmp/res/include/stdc-predef.h
           cp -R /ndk/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/*/lib/linux /tmp/res/lib/linux
           # blake3 and android-activity carry C: clang builds it against the same NDK sysroot.
           export CC_x86_64_linux_android=clang AR_x86_64_linux_android=llvm-ar
